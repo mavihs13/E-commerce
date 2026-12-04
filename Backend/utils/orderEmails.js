@@ -2,6 +2,7 @@ import userModel from "../models/userModel.js";
 import { sendEmail, layout, storeUrl } from "./email.js";
 import { deliveryCharge } from "./orderPricing.js";
 import { returnDeadline } from "./orderStatus.js";
+import { notifyUser } from "../services/notificationService.js";
 
 // Emails that keep customers up to date on their orders.
 
@@ -104,9 +105,28 @@ const messages = {
 
 export const ORDER_EMAILS = Object.keys(messages);
 
+const notificationCopy = (order, kind) => {
+    const number = orderNumber(order);
+    const content = {
+        placed: ["order_placed", `Order ${number} confirmed`, "Your order has been confirmed."],
+        Shipped: ["order_shipped", `Order ${number} has shipped`, "Your order is on its way."],
+        "Out for delivery": ["order_out_for_delivery", `Order ${number} is out for delivery`, "Your order is arriving today."],
+        Delivered: ["order_delivered", `Order ${number} was delivered`, "Your order has been delivered."],
+        cancelled: ["order_cancelled", `Order ${number} was cancelled`, order.cancelReason || "Your order was cancelled."],
+        return_requested: ["return_requested", `Return requested for order ${number}`, "Your return request is being reviewed."],
+        return_approved: ["return_approved", `Return approved for order ${number}`, "Your return request was approved."],
+        return_rejected: ["return_rejected", `Return declined for order ${number}`, "Your return request was declined."],
+        refunded: ["order_refunded", `Refund for order ${number}`, `Your refund of ${money(order.refund?.amount ?? order.amount)} has been processed.`],
+    }[kind];
+    return content && { type: "order", event: content[0], title: content[1], message: content[2], link: "/orders" };
+};
+
 // Emails the customer about their order. Never throws: a failed email is logged and
 // doesn't undo or fail the change that triggered it.
 export const notifyCustomer = async (order, kind) => {
+    const notification = notificationCopy(order, kind);
+    if (notification) await notifyUser(order.userId, notification);
+
     try {
         const build = messages[kind];
         if (!build) return;

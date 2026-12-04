@@ -8,6 +8,8 @@ import Edit from './pages/Edit'
 import Login from './components/Login'
 import { ToastContainer } from 'react-toastify';
 import axios from 'axios'
+import { AdminNotificationsProvider } from './context/AdminNotifications'
+import Notifications from './pages/Notifications'
 
 export const backendUrl = import.meta.env.VITE_BACKEND_URL
 export const currency = '₹'
@@ -37,6 +39,7 @@ const App = () => {
     <div className='min-h-screen lg:flex'>
       <ToastContainer position='bottom-right' autoClose={3500} hideProgressBar newestOnTop />
       {token === "" ? <main className='flex-1'><Login setToken={setToken}/></main>:
+      <AdminNotificationsProvider token={token}>
       <>
         <Sidebar setToken={setToken}/>
         <main className='flex-1 min-w-0 px-4 sm:px-6 lg:px-10 py-6 sm:py-8 lg:py-10'>
@@ -45,6 +48,7 @@ const App = () => {
               <Route path='/add' element={<Add token={token}/>} />
               <Route path='/List' element={<List token={token} />} />
               <Route path='/Orders' element={<Orders token={token}/>} />
+              <Route path='/notifications' element={<Notifications />} />
               <Route path='/edit/:id' element={<Edit token={token}/>} />
               {/* The home address and unknown ones open the orders */}
               <Route path='*' element={<Navigate to='/orders' replace />} />
@@ -52,6 +56,7 @@ const App = () => {
           </div>
         </main>
       </>
+      </AdminNotificationsProvider>
       }
     </div>
   )

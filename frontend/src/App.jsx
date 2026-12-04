@@ -19,6 +19,7 @@ import ForgotPassword from './pages/ForgotPassword'
 import ResetPassword from './pages/ResetPassword'
 import VerifyEmail from './pages/VerifyEmail'
 import NotFound from './pages/NotFound'
+import Notifications from './pages/Notifications'
 import { ToastContainer } from 'react-toastify'
 
 // Opening a new page starts at its top, as on a normal website
@@ -52,6 +53,7 @@ function App() {
           <Route path='/Verify' element={<Verify />} />
           <Route path='/profile' element={<Profile />} />
           <Route path='/wishlist' element={<Wishlist />} />
+          <Route path='/notifications' element={<Notifications />} />
           <Route path='/forgot-password' element={<ForgotPassword />} />
           {/* Links from emails */}
           <Route path='/reset-password/:token' element={<ResetPassword />} />

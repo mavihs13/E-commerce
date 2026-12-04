@@ -4,6 +4,7 @@ import { buildOrderItems } from "../utils/orderPricing.js";
 import { reserveStock, releaseStock } from "../utils/stock.js";
 import { checkGatewayPayment, refundPayment, errorMessage } from "../utils/payments.js";
 import { notifyCustomer } from "../utils/orderEmails.js";
+import { notifyAdmin } from "./notificationService.js";
 import { historyEntry, UNPAID_ORDER_LIFETIME } from "../utils/orderStatus.js";
 
 // Order changes shared by checkout, the admin panel, payment webhooks and the cleanup job.
@@ -50,6 +51,13 @@ export const markPaid = async (orderId, refs = {}) => {
     }
     await userModel.findByIdAndUpdate(order.userId, { cartData: {} });
     await notifyCustomer(order, "placed");
+    await notifyAdmin({
+        type: "order",
+        event: "new_order",
+        title: `New order ${String(order._id).slice(-8).toUpperCase()}`,
+        message: `A ${order.paymentMethod} order needs processing.`,
+        link: "/orders",
+    });
     return order;
 };
 
@@ -127,11 +135,21 @@ const sendGatewayRefund = async (order, refund) => {
         return updated;
     } catch (error) {
         console.log(`Refund for order ${order._id} failed:`, error);
-        return orderModel.findByIdAndUpdate(
+        const updated = await orderModel.findByIdAndUpdate(
             order._id,
             { $set: { refund: { ...refund, status: "failed", error: errorMessage(error) } } },
             { returnDocument: "after" },
         );
+        if (updated) {
+            await notifyAdmin({
+                type: "order",
+                event: "refund_failed",
+                title: `Refund failed for order ${String(order._id).slice(-8).toUpperCase()}`,
+                message: errorMessage(error),
+                link: "/orders",
+            });
+        }
+        return updated;
     }
 };
 
@@ -164,9 +182,20 @@ export const markRefundProcessed = async (filter) => {
     return order;
 };
 
-export const markRefundFailed = (filter, error) =>
-    orderModel.findOneAndUpdate(
+export const markRefundFailed = async (filter, error) => {
+    const order = await orderModel.findOneAndUpdate(
         { ...filter, "refund.status": "pending" },
         { $set: { "refund.status": "failed", "refund.error": error } },
         { returnDocument: "after" },
     );
+    if (order) {
+        await notifyAdmin({
+            type: "order",
+            event: "refund_failed",
+            title: `Refund failed for order ${String(order._id).slice(-8).toUpperCase()}`,
+            message: String(error),
+            link: "/orders",
+        });
+    }
+    return order;
+};

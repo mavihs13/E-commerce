@@ -24,6 +24,10 @@ export const LogoutIcon = (props) => (
   <Icon {...props}><path d='M14 4.5H6.5v15H14' /><path d='M10.5 12h9M16.5 8.5 20 12l-3.5 3.5' /></Icon>
 )
 
+export const BellIcon = (props) => (
+  <Icon {...props}><path d='M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9' /><path d='M10 21h4' /></Icon>
+)
+
 export const SearchIcon = (props) => (
   <Icon {...props}><circle cx='11' cy='11' r='6.5' /><path d='m16 16 4.5 4.5' /></Icon>
 )

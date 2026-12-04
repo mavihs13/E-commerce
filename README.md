@@ -18,7 +18,9 @@ admin (panel) ────┘                      └─► Stripe / Razorpay p
 
 **Customers:** search products, filter by category, type, size in stock and colour, sort, and browse page by page · see which sizes are sold out or nearly gone · product details (material, fit, care…) · cart kept in the browser before logging in and added to their account when they log in · wishlist · account page with saved delivery addresses to pick at checkout · forgot password by email · email confirmation before the first order · checkout with cash on delivery, Stripe or Razorpay (UPI, cards) · order tracking timeline · cancel an order until it ships (paid orders are refunded automatically) · ask to return an order within 7 days of delivery · emails when an order is placed, ships, is out for delivery, is delivered, cancelled, returned or refunded.
 
-**Admin:** add and edit products with up to four images (replace or remove each one) · stock per size · list and remove products · move orders through packing, shipping and delivery · cancel an order with a reason · approve or reject return requests · retry a refund the payment service refused, or record a cash refund paid by hand · filter orders that need action.
+Customers also get an in-app notification inbox for order updates, new arrivals, and relevant product changes. Notifications refresh every 60 seconds and when the storefront regains focus; order notifications accompany the existing order emails.
+
+**Admin:** add and edit products with up to four images (replace or remove each one) · stock per size · list and remove products · move orders through packing, shipping and delivery · cancel an order with a reason · approve or reject return requests · retry a refund the payment service refused, or record a cash refund paid by hand · filter orders that need action · receive in-app alerts for new orders, customer cancellations/returns, and failed refunds.
 
 **How the backend keeps it safe**
 - Order totals are calculated on the server from product prices in the database; prices sent by the browser are ignored.
@@ -111,7 +113,7 @@ When the API runs as a normal server (`npm start`), it checks every 5 minutes fo
 
 ```bash
 cd Backend
-npm test          # 203 API tests against an in-memory MongoDB; Stripe, Razorpay and Cloudinary are mocked
+npm test          # API tests against an in-memory MongoDB; Stripe, Razorpay and Cloudinary are mocked
 npm run lint
 ```
 
@@ -131,6 +133,8 @@ All endpoints are under `/api`. Customer routes need a `token` header from login
 | POST | `/user/profile`, `/user/profile/update`, `/user/change-password` | customer | Account details, change name, change password |
 | POST | `/user/address/add`, `/address/update`, `/address/remove`, `/address/default` | customer | Saved addresses (up to 10; the first is the default) |
 | POST | `/user/wishlist/add`, `/user/wishlist/remove` | customer | Wishlist (product ids come with the profile) |
+| POST | `/notification/list`, `/notification/unread`, `/notification/read`, `/notification/read-all`, `/notification/remove` | customer | Page, count, read or dismiss personal inbox notifications |
+| POST | `/admin-notification/list`, `/admin-notification/unread`, `/admin-notification/read`, `/admin-notification/read-all`, `/admin-notification/remove` | admin | Read and manage the shared admin alert inbox |
 | GET | `/product/list` | anyone | Products: all of them, or searched, filtered and paged (see below) |
 | GET | `/product/filters` | anyone | Colours, sizes and price range on offer, for the filter menus |
 | POST | `/product/single` | anyone | One product |
@@ -174,7 +178,7 @@ Backend/
   middleware/       Auth, validation, uploads, error handling
   models/           Mongoose schemas
   routes/           Route definitions
-  services/         Order actions shared by checkout, admin, webhooks and the cleanup job
+  services/        Order actions and notification fan-out shared by controllers and webhooks
   utils/            Order pricing and statuses, stock, payments, emails, Cloudinary helpers
   validation/       zod request schemas
   scripts/          One-off maintenance (migrate-sizes.js)

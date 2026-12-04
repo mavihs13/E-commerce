@@ -5,6 +5,7 @@ import { deliveryCharge } from "../utils/orderPricing.js";
 import { releaseStock } from "../utils/stock.js";
 import { getStripe, getRazorpay, errorMessage } from "../utils/payments.js";
 import { notifyCustomer } from "../utils/orderEmails.js";
+import { notifyAdmin } from "../services/notificationService.js";
 import {
     FULFILMENT_STATUSES, CANCELLABLE_STATUSES, CANCELLED, RETURN_REQUESTED, RETURNED,
     UNPAID_ORDER_LIFETIME, awaitingPayment, canCancel, canRequestReturn, returnDeadline, historyEntry,
@@ -50,6 +51,13 @@ const placeOrder = async(req,res)=>{
 
         await userModel.findByIdAndUpdate(userId,{cartData:{}})
         await notifyCustomer(order, 'placed')
+        await notifyAdmin({
+            type: "order",
+            event: "new_order",
+            title: `New order ${String(order._id).slice(-8).toUpperCase()}`,
+            message: "A cash on delivery order needs processing.",
+            link: "/orders",
+        })
 
         res.json({success:true,message:"order Placed"})
 
@@ -276,6 +284,13 @@ const cancelOrder = async(req,res)=>{
         }
 
         const updated = await finishCancellation(order)
+        await notifyAdmin({
+            type: "order",
+            event: "order_cancelled",
+            title: `Order ${String(order._id).slice(-8).toUpperCase()} cancelled`,
+            message: "A customer cancelled their order.",
+            link: "/orders",
+        })
         res.json({
             success: true,
             message: updated.refund ? 'Order cancelled. Your refund has been started.' : 'Order cancelled',
@@ -313,6 +328,13 @@ const requestReturn = async(req,res)=>{
         }
 
         await notifyCustomer(order, 'return_requested')
+        await notifyAdmin({
+            type: "order",
+            event: "return_requested",
+            title: `Return requested for order ${String(order._id).slice(-8).toUpperCase()}`,
+            message: reason,
+            link: "/orders",
+        })
         res.json({ success: true, message: "Return requested. We'll email you when it's reviewed.", order: forCustomer(order) })
     } catch (error) {
         fail(res, error)

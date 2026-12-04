@@ -1,4 +1,4 @@
-import React, {useEffect, useState} from 'react'
+import React, {useCallback, useEffect, useState} from 'react'
 import axios from 'axios'
 import { toast } from 'react-toastify';
 import { useNavigate } from 'react-router-dom';
@@ -38,6 +38,8 @@ const ShopContextProvider = (props)=>{
     const [token,setToken] = useState(()=> localStorage.getItem('token') || '')
     // Name, email, saved addresses and wishlist of the logged-in customer (null until loaded)
     const [profile,setProfile] = useState(null)
+    const [notifications, setNotifications] = useState([])
+    const [unreadCount, setUnreadCount] = useState(0)
 
 
     const navigate = useNavigate();
@@ -182,6 +184,60 @@ const ShopContextProvider = (props)=>{
         }
     }
 
+    const loadNotifications = useCallback(async (page = 1, unreadOnly = false, limit = 20) => {
+        if (!token) return
+        try {
+            const { data } = await axios.post(backendUrl + '/api/notification/list', { page, limit, unreadOnly }, { headers: { token } })
+            if (data.success) {
+                setNotifications(data.notifications)
+                setUnreadCount(data.unreadCount)
+                return data
+            }
+            if (!data.authFailed) toast.error(data.message)
+        } catch (error) {
+            toast.error(error.message)
+        }
+    }, [backendUrl, token])
+
+    const markNotificationRead = useCallback(async (notificationId) => {
+        try {
+            const { data } = await axios.post(backendUrl + '/api/notification/read', { notificationId }, { headers: { token } })
+            if (data.success) {
+                setNotifications((current) => current.map((item) => item._id === notificationId ? data.notification : item))
+                setUnreadCount((count) => Math.max(0, count - (notifications.find((item) => item._id === notificationId && !item.read) ? 1 : 0)))
+            } else if (!data.authFailed) toast.error(data.message)
+            return data.success
+        } catch (error) {
+            toast.error(error.message)
+            return false
+        }
+    }, [backendUrl, notifications, token])
+
+    const markAllNotificationsRead = useCallback(async () => {
+        try {
+            const { data } = await axios.post(backendUrl + '/api/notification/read-all', {}, { headers: { token } })
+            if (data.success) {
+                setNotifications((current) => current.map((item) => ({ ...item, read: true, readAt: new Date().toISOString() })))
+                setUnreadCount(0)
+            } else if (!data.authFailed) toast.error(data.message)
+        } catch (error) {
+            toast.error(error.message)
+        }
+    }, [backendUrl, token])
+
+    const removeNotification = useCallback(async (notificationId) => {
+        try {
+            const { data } = await axios.post(backendUrl + '/api/notification/remove', { notificationId }, { headers: { token } })
+            if (data.success) {
+                const removed = notifications.find((item) => item._id === notificationId)
+                setNotifications((current) => current.filter((item) => item._id !== notificationId))
+                if (removed && !removed.read) setUnreadCount((count) => Math.max(0, count - 1))
+            } else if (!data.authFailed) toast.error(data.message)
+        } catch (error) {
+            toast.error(error.message)
+        }
+    }, [backendUrl, notifications, token])
+
     // Call with the token from logging in, signing up or resetting a password.
     // Items added before logging in are added to the saved cart first.
     const login = async(newToken)=>{
@@ -210,6 +266,8 @@ const ShopContextProvider = (props)=>{
         setToken('')
         setCartItems({})
         setProfile(null)
+        setNotifications([])
+        setUnreadCount(0)
     }
 
     const logout = ()=>{
@@ -265,6 +323,28 @@ const ShopContextProvider = (props)=>{
         if(token){
             getUserCart(token)
             loadProfile(token)
+            const refreshNotifications = async () => {
+                try {
+                    const [list, unread] = await Promise.all([
+                        axios.post(backendUrl + '/api/notification/list', { page: 1, limit: 8 }, { headers: { token } }),
+                        axios.post(backendUrl + '/api/notification/unread', {}, { headers: { token } }),
+                    ])
+                    if (list.data.success) setNotifications(list.data.notifications)
+                    if (unread.data.success) setUnreadCount(unread.data.count)
+                } catch (error) {
+                    console.log(error)
+                }
+            }
+            refreshNotifications()
+            const interval = window.setInterval(refreshNotifications, 60_000)
+            const onFocus = () => { if (document.visibilityState === 'visible') refreshNotifications() }
+            window.addEventListener('focus', onFocus)
+            document.addEventListener('visibilitychange', onFocus)
+            return () => {
+                window.clearInterval(interval)
+                window.removeEventListener('focus', onFocus)
+                document.removeEventListener('visibilitychange', onFocus)
+            }
         }
     },[token])
 
@@ -294,6 +374,7 @@ const ShopContextProvider = (props)=>{
         token,login,logout,
         profile,setProfile,loadProfile,
         wishlist,toggleWishlist,
+        notifications,unreadCount,loadNotifications,markNotificationRead,markAllNotificationsRead,removeNotification,
     }
     return (
         <ShopContext.Provider value={value}>

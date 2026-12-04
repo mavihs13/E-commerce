@@ -1,7 +1,9 @@
 import { describe, it, expect, beforeAll, beforeEach, vi } from "vitest";
 import productModel from "../models/productModel.js";
 import orderModel from "../models/orderModel.js";
-import { api, adminToken, createProduct, address } from "./helpers.js";
+import notificationModel from "../models/notificationModel.js";
+import userModel from "../models/userModel.js";
+import { api, adminToken, createProduct, address, registerUser } from "./helpers.js";
 
 const cloudinary = vi.hoisted(() => ({ upload: vi.fn(), destroy: vi.fn() }));
 vi.mock("cloudinary", () => ({ v2: { config: vi.fn(), uploader: cloudinary } }));
@@ -182,6 +184,15 @@ describe("POST /api/product/add", () => {
         expect(saved).toMatchObject({ material: "Linen", color: "White", fit: "Relaxed", occasion: "Casual", care: "Hand wash" });
     });
 
+    it("broadcasts a notification when a new product is added", async () => {
+        const customer = await registerUser();
+        const res = await addProduct({}).attach("image1", Buffer.from("1"), "1.jpg");
+
+        expect(res.body.success).toBe(true);
+        const [item] = await notificationModel.find({ audience: "user", userId: customer.userId }).lean();
+        expect(item).toMatchObject({ event: "product_added", title: "New arrival: Linen Kurta", link: expect.stringMatching(/^\/product\//) });
+    });
+
     it("requires an admin", async () => {
         const res = await addProduct({}, null).attach("image1", Buffer.from("1"), "1.jpg");
         expect(res.body).toMatchObject({ success: false, authFailed: true });
@@ -237,6 +248,29 @@ describe("POST /api/product/update", () => {
         expect(saved.image).toEqual([IMG("a"), IMG("b"), IMG("c")]);
         expect(cloudinary.upload).not.toHaveBeenCalled();
         expect(cloudinary.destroy).not.toHaveBeenCalled();
+    });
+
+    it("alerts only product watchers when the price drops and stock returns", async () => {
+        const watcher = await registerUser();
+        const other = await registerUser();
+        product.sizes = [{ size: "M", stock: 4 }, { size: "L", stock: 0 }];
+        await product.save();
+        await userModel.updateOne(
+            { _id: watcher.userId },
+            { $addToSet: { wishlist: product._id } },
+        );
+        const res = await update({
+            price: "400",
+            sizes: JSON.stringify([{ size: "M", stock: 3 }, { size: "L", stock: 5 }]),
+        });
+
+        expect(res.body.success).toBe(true);
+        const watcherItems = await notificationModel.find({ audience: "user", userId: watcher.userId }).lean();
+        const otherItems = await notificationModel.find({ audience: "user", userId: other.userId }).lean();
+        expect(watcherItems).toHaveLength(1);
+        expect(watcherItems[0]).toMatchObject({ event: "price_drop", title: "Linen Kurta" });
+        expect(watcherItems[0].message).toContain("Back in stock in size L.");
+        expect(otherItems).toHaveLength(0);
     });
 
     it("replaces one image and removes another, deleting both old files", async () => {

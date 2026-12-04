@@ -1,16 +1,19 @@
 import React from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
-import { LogoutIcon, OrdersIcon, PlusIcon, ProductsIcon, Wordmark } from './Icons'
+import { BellIcon, LogoutIcon, OrdersIcon, PlusIcon, ProductsIcon, Wordmark } from './Icons'
+import { useAdminNotifications } from '../context/useAdminNotifications'
 
 const LINKS = [
   ['/orders', 'Orders', OrdersIcon],
   ['/list', 'Products', ProductsIcon],
   ['/add', 'Add product', PlusIcon],
+  ['/notifications', 'Notifications', BellIcon],
 ]
 
 // A sidebar on wide screens, and a top bar with tabs on phones and tablets
 const Sidebar = ({ setToken }) => {
   const { pathname } = useLocation()
+  const { unreadCount } = useAdminNotifications()
   // Editing a product counts as being in Products
   const linkClass = (to) => ({ isActive }) =>
     `flex flex-col sm:flex-row items-center gap-1 sm:gap-3 rounded-xl sm:rounded-full px-2 sm:px-4 py-2 sm:py-2.5 text-xs sm:text-sm font-medium whitespace-nowrap transition-colors ${
@@ -19,7 +22,7 @@ const Sidebar = ({ setToken }) => {
 
   return (
     <header className='sticky top-0 z-20 bg-white/90 backdrop-blur border-b border-line lg:h-screen lg:w-64 lg:shrink-0 lg:border-b-0 lg:border-r lg:flex lg:flex-col'>
-      <div className='flex items-center justify-between gap-4 px-4 sm:px-6 h-16 lg:h-auto lg:block lg:px-6 lg:pt-8 lg:pb-8'>
+      <div className='flex items-center justify-between gap-4 px-4 sm:px-6 h-16 lg:h-auto lg:px-6 lg:pt-8 lg:pb-8'>
         <div className='flex items-baseline gap-2 lg:flex-col lg:gap-1'>
           <Wordmark className='text-xl lg:text-2xl' />
           <span className='eyebrow'>Admin</span>
@@ -33,7 +36,7 @@ const Sidebar = ({ setToken }) => {
         {LINKS.map(([to, label, LinkIcon]) => (
           <NavLink key={to} to={to} className={linkClass(to)}>
             <LinkIcon className='w-5 h-5 shrink-0' />
-            {label}
+            <span>{label}{to === '/notifications' && unreadCount > 0 ? ` (${unreadCount})` : ''}</span>
           </NavLink>
         ))}
       </nav>

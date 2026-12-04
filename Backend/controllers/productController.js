@@ -2,6 +2,7 @@ import {v2 as cloudinary} from "cloudinary";
 import productModel from "../models/productModel.js";
 import orderModel from "../models/orderModel.js";
 import { getPublicIdFromUrl } from "../utils/cloudinaryImage.js";
+import { notifyNewProduct, notifyProductChanges, notifyProductRemoved } from "../utils/productNotifications.js";
 
 const IMAGE_SLOTS = ["image1", "image2", "image3", "image4"];
 const SIZE_ORDER = ["XS", "S", "M", "L", "XL", "XXL", "XXXL"];
@@ -72,6 +73,7 @@ const addProduct = async(req,res)=>{
             date: Date.now(),
         });
         await product.save();
+        await notifyNewProduct(product);
 
         res.json({success:true , message:"product add successfully"})
 
@@ -104,6 +106,7 @@ const updateProduct = async (req, res) => {
         }
 
         const uploaded = await uploadImages(files);
+        const before = product.toObject();
         const oldImages = [...product.image];
         const image = IMAGE_SLOTS.map((_, slot) => uploaded[slot] || keptImages[slot]).filter(Boolean);
 
@@ -116,6 +119,7 @@ const updateProduct = async (req, res) => {
         }
 
         await destroyImagesNotInOrders(oldImages.filter((url) => !image.includes(url)));
+        await notifyProductChanges(before, product);
 
         res.json({ success: true, message: "product updated", product });
     } catch (error) {
@@ -245,6 +249,7 @@ const productFilters = async (req, res) => {
             await destroyImages(product.image)
         }
 
+        await notifyProductRemoved(product);
         res.json({success:true,message:"product removed successfully"})
     } catch (error) {
         console.log(error);

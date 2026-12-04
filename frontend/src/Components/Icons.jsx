@@ -15,6 +15,10 @@ export const UserIcon = (props) => (
   <Icon {...props}><circle cx='12' cy='8' r='3.75' /><path d='M4.5 20.25c1.2-3.6 4-5.25 7.5-5.25s6.3 1.65 7.5 5.25' /></Icon>
 )
 
+export const BellIcon = (props) => (
+  <Icon {...props}><path d='M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9' /><path d='M10 21h4' /></Icon>
+)
+
 export const BagIcon = (props) => (
   <Icon {...props}><path d='M5.25 8.25h13.5l-1 12H6.25z' /><path d='M9 10.5V7a3 3 0 0 1 6 0v3.5' /></Icon>
 )

@@ -252,6 +252,7 @@ function Profile() {
       <div className='mt-8 grid gap-6 lg:grid-cols-[16rem_1fr] items-start'>
         <nav className='card overflow-hidden text-sm flex flex-col divide-y divide-line lg:sticky lg:top-24' aria-label='Account'>
           <Link to='/orders' className={navLink}>My orders <span aria-hidden='true'>→</span></Link>
+          <Link to='/notifications' className={navLink}>Notifications <span aria-hidden='true'>→</span></Link>
           <Link to='/wishlist' className={navLink}>
             <span>Wishlist {wishlist.length > 0 && <span className='text-muted'>({wishlist.length})</span>}</span>
             <span aria-hidden='true'>→</span>

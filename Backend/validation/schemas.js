@@ -196,6 +196,14 @@ export const updateStatusSchema = z.object({
 
 export const orderIdSchema = z.object({ orderId: objectId });
 
+export const notificationIdSchema = z.object({ notificationId: objectId });
+
+export const notificationListSchema = z.object({
+    page: z.number().int().min(1).default(1),
+    limit: z.number().int().min(1).max(50).default(20),
+    unreadOnly: z.boolean().default(false),
+});
+
 const optionalNote = z.string().trim().max(500).optional().transform((value) => value || undefined);
 
 export const cancelOrderSchema = z.object({ orderId: objectId, reason: optionalNote });

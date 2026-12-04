@@ -6,6 +6,7 @@ import cartRouter from './routes/cartRoute.js';
 import orderRouter from './routes/orderRoute.js';
 import webhookRouter from './routes/webhookRoute.js';
 import cronRouter from './routes/cronRoute.js';
+import notificationRouter from './routes/notificationRoute.js';
 import { notFound, errorHandler } from './middleware/errorHandler.js';
 
 // Builds the Express app without connecting to anything, so tests can use it directly.
@@ -29,6 +30,7 @@ app.use('/api/product',productRouter)
 app.use('/api/cart',cartRouter)
 app.use('/api/order',orderRouter)
 app.use('/api/cron',cronRouter)
+app.use('/api',notificationRouter)
 
 app.get('/', (req,res)=>{
     res.send("API WORKING")

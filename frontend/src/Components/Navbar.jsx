@@ -3,6 +3,7 @@ import { Link, NavLink, useLocation } from 'react-router-dom'
 import { ShopContext } from '../Context/ShopContext'
 import HeartIcon from './HeartIcon'
 import { BagIcon, CloseIcon, MenuIcon, SearchIcon, UserIcon } from './Icons'
+import NotificationBell from './NotificationBell'
 
 const LINKS = [
   ['/', 'Home'],
@@ -96,11 +97,14 @@ function Navbar() {
                     <Link to='/profile' className='block px-4 py-2 hover:bg-gray-50'>My account</Link>
                     <Link to='/orders' className='block px-4 py-2 hover:bg-gray-50'>Orders</Link>
                     <Link to='/wishlist' className='block px-4 py-2 hover:bg-gray-50'>Wishlist</Link>
+                    <Link to='/notifications' className='block px-4 py-2 hover:bg-gray-50'>Notifications</Link>
                     <button type='button' onClick={logout} className='block w-full text-left px-4 py-2 hover:bg-gray-50 cursor-pointer text-muted'>Log out</button>
                   </div>
                 </div>
               )}
             </div>
+
+            {token && <div className='hidden sm:block'><NotificationBell /></div>}
 
             <Link to='/wishlist' className={`${iconButton} hidden sm:flex`} aria-label={`Wishlist, ${wishlist.length} item${wishlist.length === 1 ? '' : 's'}`}>
               <HeartIcon className='w-5 h-5' />
@@ -130,7 +134,7 @@ function Navbar() {
             </button>
           </div>
           <nav className='flex flex-col p-3 text-lg font-display' aria-label='Menu links'>
-            {[...LINKS, ['/wishlist', 'Wishlist'], ...(token ? [['/orders', 'Orders'], ['/profile', 'My account']] : [['/login', 'Log in']])].map(([to, label]) => (
+            {[...LINKS, ['/wishlist', 'Wishlist'], ...(token ? [['/orders', 'Orders'], ['/notifications', 'Notifications'], ['/profile', 'My account']] : [['/login', 'Log in']])].map(([to, label]) => (
               <NavLink
                 key={to}
                 to={to}
