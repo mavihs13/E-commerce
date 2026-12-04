@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import axios from "axios";
 import { toast } from "react-toastify";
 import { backendUrl } from "../App";
@@ -40,7 +40,8 @@ function Edit({ token }) {
 
   return (
     <>
-      <p className="mb-4 text-lg">Edit product</p>
+      <Link to="/list" className="text-sm text-gray-500 hover:text-black">← Back to products</Link>
+      <p className="mt-2 mb-4 text-lg">Edit product</p>
       <ProductForm key={product._id} product={product} submitLabel="SAVE" onSubmit={saveProduct} />
     </>
   );

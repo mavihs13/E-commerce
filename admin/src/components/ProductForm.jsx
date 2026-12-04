@@ -161,6 +161,7 @@ function ProductForm({ product, submitLabel, onSubmit }) {
           onChange={setValue("description")}
           value={values.description}
           className="w-full max-w-[500px] px-3 py-2"
+          rows={4}
           placeholder="Write content here"
           required
         />
@@ -206,11 +207,12 @@ function ProductForm({ product, submitLabel, onSubmit }) {
           {SIZE_OPTIONS.map((size) => {
             const selected = size in stock;
             return (
-              <div key={size} className="flex flex-col items-center gap-1">
+              <div key={size} className="flex flex-col items-stretch gap-1 w-16">
                 <button
                   type="button"
                   onClick={() => toggleSize(size)}
-                  className={`${selected ? "bg-pink-100" : "bg-slate-200"} px-3 py-1 cursor-pointer`}
+                  aria-pressed={selected}
+                  className={`${selected ? "bg-black text-white border-black" : "bg-white text-gray-600 border-gray-300 hover:border-black"} border rounded py-1 cursor-pointer`}
                 >
                   {size}
                 </button>
@@ -221,7 +223,7 @@ function ProductForm({ product, submitLabel, onSubmit }) {
                     step="1"
                     value={stock[size]}
                     onChange={(event) => setStock((prev) => ({ ...prev, [size]: event.target.value }))}
-                    className="w-16 px-1 py-0.5 text-sm text-center"
+                    className="w-full px-1 py-0.5 text-sm text-center"
                     aria-label={`Stock for size ${size}`}
                     required
                   />
@@ -230,7 +232,7 @@ function ProductForm({ product, submitLabel, onSubmit }) {
             );
           })}
         </div>
-        <p className="text-xs text-gray-400 mt-1">Pick the sizes it comes in, then how many of each are in stock.</p>
+        <p className="text-xs text-gray-400 mt-1">Click the sizes it comes in, then enter how many of each are in stock.</p>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full max-w-[500px]">
@@ -255,6 +257,7 @@ function ProductForm({ product, submitLabel, onSubmit }) {
           value={values.care}
           className="w-full max-w-[500px] px-3 py-2"
           placeholder="e.g. Machine wash cold, do not tumble dry"
+          rows={3}
         />
       </div>
 
