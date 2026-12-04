@@ -13,6 +13,11 @@ import Navbar from './Components/Navbar'
 import SearchBar from './Components/SearchBar'
 import Footer from './Components/Footer'
 import Verify from './pages/Verify'
+import Profile from './pages/Profile'
+import Wishlist from './pages/Wishlist'
+import ForgotPassword from './pages/ForgotPassword'
+import ResetPassword from './pages/ResetPassword'
+import VerifyEmail from './pages/VerifyEmail'
 import { ToastContainer } from 'react-toastify';
 
 
@@ -37,6 +42,12 @@ function App() {
         <Route path='/orders' element={<Orders />} />
         <Route path='/product/:productId' element={<Product />} />
         <Route path='/Verify' element={<Verify />} />
+        <Route path='/profile' element={<Profile />} />
+        <Route path='/wishlist' element={<Wishlist />} />
+        <Route path='/forgot-password' element={<ForgotPassword />} />
+        {/* Links from emails */}
+        <Route path='/reset-password/:token' element={<ResetPassword />} />
+        <Route path='/verify-email/:token' element={<VerifyEmail />} />
         
 
       </Routes>

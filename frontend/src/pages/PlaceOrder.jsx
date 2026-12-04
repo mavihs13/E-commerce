@@ -7,6 +7,9 @@ import CartTotal from "../Components/CartTotal";
 import { assets } from "../assets/assets";
 import { useContext } from "react";
 import { ShopContext } from "../Context/ShopContext";
+import AddressFields from "../Components/AddressFields";
+import VerifyEmailNotice from "../Components/VerifyEmailNotice";
+import { EMPTY_ADDRESS, pickAddress, formatAddress } from "../utils/address";
 
 function PlaceOrder() {
   const {
@@ -19,27 +22,34 @@ function PlaceOrder() {
     delivery_fee,
     products,
     currency,
+    profile,
+    setProfile,
   } = useContext(ShopContext);
 
   const [method, setMethod] = useState("cod");
   // Stops a double click from placing the order twice
   const [placing, setPlacing] = useState(false);
-  const [formData, setFromData] = useState({
-    firstName: "",
-    lastName: "",
-    email: "",
-    street: "",
-    city: "",
-    state: "",
-    zipcode: "",
-    country: "",
-    phone: "",
-  });
-  const onChangeHandler = (event) => {
-    const name = event.target.name;
-    const value = event.target.value;
+  // The new address typed into the form
+  const [newAddress, setNewAddress] = useState(EMPTY_ADDRESS);
+  // Id of the saved address picked, or "new". Until someone picks, the default
+  // (first) saved address is used.
+  const [picked, setPicked] = useState(null);
+  const [saveAddress, setSaveAddress] = useState(true);
 
-    setFromData((data) => ({ ...data, [name]: value }));
+  const savedAddresses = profile?.addresses ?? [];
+  const choice = picked ?? savedAddresses[0]?._id ?? "new";
+  const chosenSaved = savedAddresses.find((address) => address._id === choice);
+  const formData = chosenSaved ? pickAddress(chosenSaved) : newAddress;
+
+  // Adds a new address to the address book once the order went through, if asked to
+  const rememberAddress = async () => {
+    if (chosenSaved || !saveAddress || !profile) return;
+    try {
+      const { data } = await axios.post(backendUrl + "/api/user/address/add", { address: newAddress }, { headers: { token } });
+      if (data.success) setProfile((current) => current && { ...current, addresses: data.addresses });
+    } catch (error) {
+      console.log(error);
+    }
   };
 
   // Razorpay's checkout script is only loaded when someone pays with it
@@ -63,6 +73,7 @@ function PlaceOrder() {
       );
       if (data.success) {
         setCartItems({});
+        await rememberAddress();
         navigate("/orders");
       } else {
         toast.error(data.message);
@@ -99,7 +110,7 @@ function PlaceOrder() {
     if (placing) return;
     if (!token) {
       toast.error("Log in to place your order");
-      navigate("/login");
+      navigate("/login", { state: { from: "/placeorder" } });
       return;
     }
     setPlacing(true);
@@ -141,6 +152,7 @@ function PlaceOrder() {
 
           if (response.data.success) {
             setCartItems({});
+            await rememberAddress();
             navigate("/orders");
           } else {
             toast.error(response.data.message);
@@ -158,6 +170,7 @@ function PlaceOrder() {
           const responseStripe = await axios.post(backendUrl + "/api/order/stripe", orderData, { headers: { token } });
           if (responseStripe.data.success) {
             const { session_url } = responseStripe.data;
+            await rememberAddress();
             window.location.replace(session_url);
           } else {
             toast.error(responseStripe.data.message);
@@ -213,20 +226,6 @@ function PlaceOrder() {
     );
   }
 
-  const field = (name, placeholder, props = {}) => (
-    <input
-      required
-      onChange={onChangeHandler}
-      name={name}
-      value={formData[name]}
-      className="border border-gray-300 rounded py-1.5 px-3.5 w-full"
-      type="text"
-      placeholder={placeholder}
-      aria-label={placeholder}
-      {...props}
-    />
-  );
-
   const paymentMethods = [
     ["stripe", <img className="h-5" src={assets.stripe_logo} alt="Stripe" />],
     ["razorpay", <img className="h-5" src={assets.razorpay_logo} alt="Razorpay" />],
@@ -243,21 +242,49 @@ function PlaceOrder() {
         <div className="text-xl sm:text-2xl my-3">
           <Title text1={"DELIVERY"} text2={"INFORMATION"} />
         </div>
-        <div className="flex gap-3">
-          {field("firstName", "First name", { autoComplete: "given-name" })}
-          {field("lastName", "Last name", { autoComplete: "family-name" })}
-        </div>
-        {field("email", "Email address", { type: "email", autoComplete: "email" })}
-        {field("street", "Street address", { autoComplete: "street-address" })}
-        <div className="flex gap-3">
-          {field("city", "City", { autoComplete: "address-level2" })}
-          {field("state", "State", { autoComplete: "address-level1" })}
-        </div>
-        <div className="flex gap-3">
-          {field("zipcode", "PIN / ZIP code", { inputMode: "numeric", autoComplete: "postal-code" })}
-          {field("country", "Country", { autoComplete: "country-name" })}
-        </div>
-        {field("phone", "Phone", { type: "tel", autoComplete: "tel" })}
+        {savedAddresses.length > 0 && (
+          <div className="flex flex-col gap-2" role="radiogroup" aria-label="Delivery address">
+            {savedAddresses.map((address) => (
+              <button
+                type="button"
+                key={address._id}
+                role="radio"
+                aria-checked={choice === address._id}
+                onClick={() => setPicked(address._id)}
+                className={`flex items-start gap-3 border px-3 py-2.5 text-left text-sm cursor-pointer ${choice === address._id ? "border-black" : "border-gray-300"}`}
+              >
+                <span className={`mt-1 min-w-3.5 h-3.5 border rounded-full ${choice === address._id ? "bg-green-400" : ""}`}></span>
+                <span>
+                  <span className="font-medium">{address.firstName} {address.lastName}</span>
+                  <span className="block text-gray-600">{formatAddress(address)}</span>
+                  <span className="block text-gray-500">{address.phone}</span>
+                </span>
+              </button>
+            ))}
+            <button
+              type="button"
+              role="radio"
+              aria-checked={choice === "new"}
+              onClick={() => setPicked("new")}
+              className={`flex items-center gap-3 border px-3 py-2.5 text-left text-sm cursor-pointer ${choice === "new" ? "border-black" : "border-gray-300"}`}
+            >
+              <span className={`min-w-3.5 h-3.5 border rounded-full ${choice === "new" ? "bg-green-400" : ""}`}></span>
+              Use a new address
+            </button>
+          </div>
+        )}
+
+        {choice === "new" && (
+          <>
+            <AddressFields value={newAddress} onChange={(name, value) => setNewAddress((data) => ({ ...data, [name]: value }))} />
+            {profile && (
+              <label className="flex items-center gap-2 text-sm text-gray-600 cursor-pointer">
+                <input type="checkbox" checked={saveAddress} onChange={(e) => setSaveAddress(e.target.checked)} />
+                Save this address for next time
+              </label>
+            )}
+          </>
+        )}
       </div>
 
       {/* ---------------Right side: summary and payment---------------- */}
@@ -294,10 +321,11 @@ function PlaceOrder() {
               </button>
             ))}
           </div>
+          <VerifyEmailNotice className="mt-8" />
           <div className="w-full text-end mt-8">
             <button
               type="submit"
-              disabled={placing}
+              disabled={placing || profile?.emailVerified === false}
               className="bg-black text-white px-16 py-3 text-sm cursor-pointer disabled:bg-gray-400 disabled:cursor-wait"
             >
               {placing ? "PLACING ORDER…" : "PLACE ORDER"}

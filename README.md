@@ -16,7 +16,7 @@ admin (panel) ────┘                      └─► Stripe / Razorpay p
 
 ## Features
 
-**Customers:** search products, filter by category, type, size in stock and colour, sort, and browse page by page · see which sizes are sold out or nearly gone · product details (material, fit, care…) · cart saved to their account · checkout with cash on delivery, Stripe or Razorpay (UPI, cards) · order history with status.
+**Customers:** search products, filter by category, type, size in stock and colour, sort, and browse page by page · see which sizes are sold out or nearly gone · product details (material, fit, care…) · cart kept in the browser before logging in and added to their account when they log in · wishlist · account page with saved delivery addresses to pick at checkout · forgot password by email · email confirmation before the first order · checkout with cash on delivery, Stripe or Razorpay (UPI, cards) · order history with status.
 
 **Admin:** add and edit products with up to four images (replace or remove each one) · stock per size · list and remove products · see all orders and update their status.
 
@@ -25,7 +25,8 @@ admin (panel) ────┘                      └─► Stripe / Razorpay p
 - Stock can't be oversold: each order takes its items with a single conditional update per size, so two customers can't both buy the last one. If an online payment fails or is cancelled, the items go back in stock.
 - Payments are confirmed with Stripe or Razorpay themselves (session lookup / HMAC signature check), never from a flag in the URL.
 - Every request body is validated with zod; unknown fields are dropped.
-- Passwords are hashed with bcrypt; login tokens expire (7 days for customers, 1 day for the admin).
+- Passwords are hashed with bcrypt; login tokens expire (7 days for customers, 1 day for the admin). Changing or resetting a password logs out every other session.
+- Password reset and email confirmation links are single-use and expire (1 hour / 24 hours). Only a SHA-256 hash of each link's token is stored. Asking for a reset gives the same answer whether or not the email has an account.
 
 ## Running it locally
 
@@ -64,6 +65,8 @@ npm run dev               # http://localhost:5174
 | `CLOUDINARY_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_SECRET_KEY` | Cloudinary credentials |
 | `STRIPE_SECRET_KEY` | Stripe secret key (`sk_test_...` for testing) |
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | Optional; without them Razorpay checkout says it isn't configured |
+| `STORE_URL` | The storefront's address, for links in emails (default `http://localhost:5173`) |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | Any SMTP service (Resend, Brevo, Gmail…) for password reset and confirmation emails. Leave `SMTP_HOST` empty in development and the emails, links included, are printed in the API's console. |
 
 `frontend/.env` and `admin/.env`: `VITE_BACKEND_URL=http://localhost:4004`
 
@@ -78,6 +81,8 @@ npm run migrate:sizes -- --stock=10    # convert, giving every size 10 in stock
 ```
 
 Then set the real stock for each product from the admin panel (List → Edit).
+
+Customer accounts need no conversion. Accounts made before v2 count as having a confirmed email, so existing customers aren't asked to confirm before ordering.
 
 ### Test payments
 
@@ -102,12 +107,19 @@ All endpoints are under `/api`. Customer routes need a `token` header from login
 |---|---|---|---|
 | POST | `/user/register`, `/user/login` | anyone | Create account / log in |
 | POST | `/user/admin` | anyone | Admin login |
+| POST | `/user/forgot-password`, `/user/reset-password` | anyone | Email a reset link / set a new password with it |
+| POST | `/user/verify-email` | anyone | Confirm an email with the emailed link |
+| POST | `/user/resend-verification` | customer | Send the confirmation link again |
+| POST | `/user/profile`, `/user/profile/update`, `/user/change-password` | customer | Account details, change name, change password |
+| POST | `/user/address/add`, `/address/update`, `/address/remove`, `/address/default` | customer | Saved addresses (up to 10; the first is the default) |
+| POST | `/user/wishlist/add`, `/user/wishlist/remove` | customer | Wishlist (product ids come with the profile) |
 | GET | `/product/list` | anyone | Products: all of them, or searched, filtered and paged (see below) |
 | GET | `/product/filters` | anyone | Colours, sizes and price range on offer, for the filter menus |
 | POST | `/product/single` | anyone | One product |
 | POST | `/product/add`, `/product/update`, `/product/remove` | admin | Add / edit (multipart, up to 4 images) / remove |
 | POST | `/cart/get`, `/cart/add`, `/cart/update` | customer | Read and change the saved cart |
-| POST | `/order/place` | customer | Cash-on-delivery order |
+| POST | `/cart/merge` | customer | Add the cart from before login to the saved one (within stock) |
+| POST | `/order/place` | customer | Cash-on-delivery order (this and the two below need a confirmed email) |
 | POST | `/order/stripe`, `/order/verifyStripe` | customer | Stripe checkout and confirmation |
 | POST | `/order/razorpay`, `/order/verifyRazorpay` | customer | Razorpay checkout and confirmation |
 | POST | `/order/userorders` | customer | The customer's orders |

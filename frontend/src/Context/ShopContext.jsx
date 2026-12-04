@@ -7,6 +7,17 @@ import { useNavigate } from 'react-router-dom';
 
 const ShopContext = React.createContext()
 
+const GUEST_CART = 'guestCart'
+
+const readGuestCart = ()=>{
+    try {
+        const cart = JSON.parse(localStorage.getItem(GUEST_CART))
+        return cart && typeof cart === 'object' ? cart : {}
+    } catch {
+        return {}
+    }
+}
+
 const ShopContextProvider = (props)=>{
     const currency = '₹';
     const delivery_fee = 10;
@@ -16,13 +27,17 @@ const ShopContextProvider = (props)=>{
 
     const [search , setSearch] = useState('')
     const [showSearch, setShowSearch] = useState(false)
-    const [cartItems, setCartItems] = useState({})
+    // Without a login the cart lives in the browser, so it survives a refresh and is
+    // merged into the saved cart at login
+    const [cartItems, setCartItems] = useState(()=> localStorage.getItem('token') ? {} : readGuestCart())
 
     const [products,setProducts] = useState([])
     // False until the first product list arrives, so pages can show placeholders
     const [productsLoaded,setProductsLoaded] = useState(false)
 
-    const [token,setToken] = useState('')
+    const [token,setToken] = useState(()=> localStorage.getItem('token') || '')
+    // Name, email, saved addresses and wishlist of the logged-in customer (null until loaded)
+    const [profile,setProfile] = useState(null)
 
 
     const navigate = useNavigate();
@@ -156,33 +171,109 @@ const ShopContextProvider = (props)=>{
         }
     }
 
-    
+    const loadProfile = async(token)=>{
+        try {
+            const response = await axios.post(backendUrl+'/api/user/profile',{},{headers:{token}})
+            if(response.data.success){
+                setProfile(response.data.profile)
+            }
+        } catch (error) {
+            console.log(error);
+        }
+    }
 
+    // Call with the token from logging in, signing up or resetting a password.
+    // Items added before logging in are added to the saved cart first.
+    const login = async(newToken)=>{
+        localStorage.setItem('token',newToken)
+        const guestCart = readGuestCart()
+        if(Object.keys(guestCart).length > 0){
+            try {
+                const response = await axios.post(backendUrl+'/api/cart/merge',{cartData:guestCart},{headers:{token:newToken}})
+                if(response.data.success){
+                    response.data.notes.forEach((note)=>toast.info(note))
+                } else {
+                    toast.error(response.data.message)
+                }
+            } catch (error) {
+                console.log(error);
+            }
+        }
+        localStorage.removeItem(GUEST_CART)
+        // Setting the token loads the saved cart and profile (see the effect below)
+        setToken(newToken)
+    }
+
+    // Logged-out state: no token, empty cart, no profile
+    const clearSession = ()=>{
+        localStorage.removeItem('token')
+        setToken('')
+        setCartItems({})
+        setProfile(null)
+    }
+
+    const logout = ()=>{
+        clearSession()
+        navigate('/login')
+    }
+
+    const wishlist = profile?.wishlist ?? []
+
+    const toggleWishlist = async(productId)=>{
+        if(!token){
+            toast.info('Log in to save items to your wishlist')
+            navigate('/login')
+            return
+        }
+        const saved = wishlist.includes(productId)
+        // Show the change at once; put it back if the server refuses
+        setProfile((current)=>current && {
+            ...current,
+            wishlist: saved ? current.wishlist.filter((id)=>id!==productId) : [...current.wishlist, productId],
+        })
+        try {
+            const response = await axios.post(backendUrl+`/api/user/wishlist/${saved ? 'remove' : 'add'}`,{productId},{headers:{token}})
+            if(response.data.success){
+                setProfile((current)=>current && {...current, wishlist: response.data.wishlist})
+            }else if(!response.data.authFailed){
+                toast.error(response.data.message)
+                loadProfile(token)
+            }
+        } catch (error) {
+            toast.error(error.message)
+            loadProfile(token)
+        }
+    }
 
     useEffect(()=>{
         getProductsData();
     },[])
 
-    // The backend flags auth failures (such as an expired login), so drop the stale token
+    // The backend flags auth failures (such as an expired login), so drop the stale session
     useEffect(()=>{
         const interceptor = axios.interceptors.response.use((response)=>{
             if(response.data?.authFailed){
-                localStorage.removeItem('token')
-                setToken('')
+                clearSession()
             }
             return response
         })
         return ()=>axios.interceptors.response.eject(interceptor)
     },[])
 
+    // Load the saved cart and profile whenever someone logs in (or opens the store logged in)
     useEffect(()=>{
-        if(!token && localStorage.getItem('token')){
-            setToken(localStorage.getItem('token'))
-            getUserCart(localStorage.getItem('token'));
-
+        if(token){
+            getUserCart(token)
+            loadProfile(token)
         }
-    },[])
+    },[token])
 
+    // Keep a logged-out shopper's cart in the browser
+    useEffect(()=>{
+        if(!token){
+            localStorage.setItem(GUEST_CART, JSON.stringify(cartItems))
+        }
+    },[token, cartItems])
 
 
     const value= {
@@ -200,7 +291,9 @@ const ShopContextProvider = (props)=>{
         getCartAmount,
         navigate,
         backendUrl,
-        setToken,token
+        token,login,logout,
+        profile,setProfile,loadProfile,
+        wishlist,toggleWishlist,
     }
     return (
         <ShopContext.Provider value={value}>

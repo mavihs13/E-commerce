@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { ShopContext } from '../Context/ShopContext'
 import RelatedProduct from '../Components/RelatedProduct'
 import { isSoldOut } from '../utils/product'
+import HeartIcon from '../Components/HeartIcon'
 
 // Shown with "Only N left" when this few or fewer remain
 const LOW_STOCK = 5
@@ -16,7 +17,8 @@ const DETAILS = [
 ]
 
 function ProductView({ product }) {
-  const { currency, addToCart } = useContext(ShopContext)
+  const { currency, addToCart, wishlist, toggleWishlist } = useContext(ShopContext)
+  const saved = wishlist.includes(product._id)
   const [image, setImage] = useState(product.image[0])
   const [size, setSize] = useState('')
 
@@ -98,13 +100,24 @@ function ProductView({ product }) {
             </p>
           </div>
 
-          <button
-            onClick={() => addToCart(product._id, size)}
-            disabled={soldOut}
-            className='bg-black text-white py-3 px-8 text-sm active:bg-gray-700 cursor-pointer disabled:bg-gray-400 disabled:cursor-not-allowed'
-          >
-            {soldOut ? 'SOLD OUT' : 'ADD TO CART'}
-          </button>
+          <div className='flex flex-wrap gap-3'>
+            <button
+              onClick={() => addToCart(product._id, size)}
+              disabled={soldOut}
+              className='bg-black text-white py-3 px-8 text-sm active:bg-gray-700 cursor-pointer disabled:bg-gray-400 disabled:cursor-not-allowed'
+            >
+              {soldOut ? 'SOLD OUT' : 'ADD TO CART'}
+            </button>
+            <button
+              type='button'
+              onClick={() => toggleWishlist(product._id)}
+              aria-pressed={saved}
+              className='border border-gray-300 hover:border-black py-3 px-5 text-sm flex items-center gap-2 cursor-pointer'
+            >
+              <HeartIcon filled={saved} className={`w-4 h-4 ${saved ? 'text-red-500' : ''}`} />
+              {saved ? 'SAVED' : 'WISHLIST'}
+            </button>
+          </div>
 
           <hr className='mt-8 sm:w-4/5' />
 
