@@ -1,6 +1,8 @@
 import React, { useState } from "react";
 import { toast } from "react-toastify";
-import { assets } from "../assets/assets";
+import { Link } from "react-router-dom";
+import { currency } from "../App";
+import { CloseIcon, ImageIcon } from "./Icons";
 
 const SIZE_OPTIONS = ["S", "M", "L", "XL", "XXL"];
 
@@ -48,8 +50,31 @@ const toFormData = (values, stock, slots) => {
   return formData;
 };
 
+// A titled card holding part of the form
+function Section({ title, note, children }) {
+  return (
+    <section className="card p-5 sm:p-6 flex flex-col gap-4">
+      <div>
+        <h2 className="font-display text-xl">{title}</h2>
+        {note && <p className="text-sm text-muted mt-1">{note}</p>}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+// A form control with its label above it
+function Field({ label, children }) {
+  return (
+    <label className="flex flex-col gap-1.5">
+      <span className="label">{label}</span>
+      {children}
+    </label>
+  );
+}
+
 // The add and edit forms. `onSubmit(formData)` resolves to true when saved.
-function ProductForm({ product, submitLabel, onSubmit }) {
+function ProductForm({ product, submitLabel, onSubmit, cancelTo }) {
   const [values, setValues] = useState(() => ({
     ...EMPTY,
     ...Object.fromEntries(Object.keys(EMPTY).map((key) => [key, product?.[key] ?? EMPTY[key]])),
@@ -104,19 +129,24 @@ function ProductForm({ product, submitLabel, onSubmit }) {
   };
 
   return (
-    <form onSubmit={onSubmitHandler} className="flex flex-col w-full items-start gap-3 ">
-      <div>
-        <p className="mb-2">Images <span className="text-xs text-gray-500">(click to choose or replace, × to remove)</span></p>
-
-        <div className="flex gap-2 ">
+    <form onSubmit={onSubmitHandler} className="flex flex-col gap-5 max-w-3xl">
+      <Section title="Photos" note="The first photo is the one shoppers see first. Click a tile to choose or replace a photo.">
+        <div className="grid grid-cols-4 gap-2 sm:gap-3">
           {slots.map((slot, index) => (
             <div key={index} className="relative">
-              <label htmlFor={`image${index + 1}`}>
-                <img
-                  className="w-20 h-20 object-cover cursor-pointer"
-                  src={slot ? slot.preview || slot.url : assets.upload_area}
-                  alt={`Image ${index + 1}`}
-                />
+              <label
+                htmlFor={`image${index + 1}`}
+                className={`block aspect-4/5 rounded-xl overflow-hidden cursor-pointer transition-colors ${slot ? "bg-gray-100" : "border-2 border-dashed border-gray-300 hover:border-ink bg-gray-50"}`}
+              >
+                {slot ? (
+                  <img className="w-full h-full object-cover" src={slot.preview || slot.url} alt={`Image ${index + 1}`} />
+                ) : (
+                  <span className="w-full h-full flex flex-col items-center justify-center gap-1 text-muted text-xs">
+                    <ImageIcon className="w-6 h-6" />
+                    <span className="hidden sm:inline">Add photo</span>
+                    <span className="sr-only">Image {index + 1}</span>
+                  </span>
+                )}
                 <input
                   onChange={(event) => {
                     chooseImage(index, event.target.files[0]);
@@ -128,91 +158,61 @@ function ProductForm({ product, submitLabel, onSubmit }) {
                   hidden
                 />
               </label>
+              {index === 0 && slot && <span className="pill absolute left-2 bottom-2 bg-white/90 text-ink">Main</span>}
               {slot && (
                 <button
                   type="button"
                   onClick={() => setSlot(index, null)}
-                  className="absolute -top-2 -right-2 w-5 h-5 rounded-full bg-black text-white text-xs leading-none cursor-pointer"
+                  className="absolute top-1.5 right-1.5 w-7 h-7 flex items-center justify-center rounded-full bg-white/90 text-ink shadow-sm hover:bg-white cursor-pointer"
                   aria-label={`Remove image ${index + 1}`}
                 >
-                  ×
+                  <CloseIcon className="w-3.5 h-3.5" />
                 </button>
               )}
             </div>
           ))}
         </div>
-      </div>
+      </Section>
 
-      <div className="w-full">
-        <p className="mb-2">Product name</p>
-        <input
-          onChange={setValue("name")}
-          value={values.name}
-          className="w-full max-w-[500px] px-3 py-2"
-          type="text"
-          placeholder="Type here"
-          required
-        />
-      </div>
-
-      <div className="w-full">
-        <p className="mb-2">Product description</p>
-        <textarea
-          onChange={setValue("description")}
-          value={values.description}
-          className="w-full max-w-[500px] px-3 py-2"
-          rows={4}
-          placeholder="Write content here"
-          required
-        />
-      </div>
-
-      <div className="flex flex-col sm:flex-row gap-2 w-full sm:gap-8">
-        <div>
-          <p className="mb-2">Product category</p>
-          <select aria-label="Product category" onChange={setValue("category")} value={values.category} className="w-full px-3 py-2 ">
-            <option value="Men">Men</option>
-            <option value="Women">Women</option>
-            <option value="Kids">Kids</option>
-          </select>
+      <Section title="Basics">
+        <Field label="Product name">
+          <input onChange={setValue("name")} value={values.name} className="field" type="text" placeholder="e.g. Women's linen shirt" required />
+        </Field>
+        <Field label="Description">
+          <textarea onChange={setValue("description")} value={values.description} className="field" rows={4} placeholder="What it is, how it feels, what to wear it with" required />
+        </Field>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <Field label="Category">
+            <select onChange={setValue("category")} value={values.category} className="field cursor-pointer">
+              <option value="Men">Men</option>
+              <option value="Women">Women</option>
+              <option value="Kids">Kids</option>
+            </select>
+          </Field>
+          <Field label="Sub category">
+            <select onChange={setValue("subCategory")} value={values.subCategory} className="field cursor-pointer">
+              <option value="Topwear">Topwear</option>
+              <option value="Bottomwear">Bottomwear</option>
+              <option value="Winterwear">Winterwear</option>
+            </select>
+          </Field>
+          <Field label={`Price (${currency})`}>
+            <input onChange={setValue("price")} value={values.price} className="field" type="number" min="1" step="any" placeholder="999" required />
+          </Field>
         </div>
+      </Section>
 
-        <div>
-          <p className="mb-2">Sub category</p>
-          <select aria-label="Sub category" onChange={setValue("subCategory")} value={values.subCategory} className="w-full px-3 py-2">
-            <option value="Topwear">Topwear</option>
-            <option value="Bottomwear">Bottomwear</option>
-            <option value="Winterwear">Winterwear</option>
-          </select>
-        </div>
-
-        <div>
-          <p className="mb-2">Product Price</p>
-          <input
-            onChange={setValue("price")}
-            value={values.price}
-            className="w-full px-3 py-2 sm:w-[120px]"
-            type="number"
-            min="1"
-            step="any"
-            placeholder="25"
-            required
-          />
-        </div>
-      </div>
-
-      <div>
-        <p className="mb-2">Sizes and stock</p>
+      <Section title="Sizes and stock" note="Pick the sizes it comes in, then enter how many of each are in stock.">
         <div className="flex flex-wrap gap-3">
           {SIZE_OPTIONS.map((size) => {
             const selected = size in stock;
             return (
-              <div key={size} className="flex flex-col items-stretch gap-1 w-16">
+              <div key={size} className="flex flex-col items-stretch gap-2 w-18">
                 <button
                   type="button"
                   onClick={() => toggleSize(size)}
                   aria-pressed={selected}
-                  className={`${selected ? "bg-black text-white border-black" : "bg-white text-gray-600 border-gray-300 hover:border-black"} border rounded py-1 cursor-pointer`}
+                  className={`h-11 rounded-full border text-sm font-medium cursor-pointer transition-colors ${selected ? "bg-ink text-paper border-ink" : "bg-white text-gray-600 border-gray-300 hover:border-ink"}`}
                 >
                   {size}
                 </button>
@@ -223,7 +223,7 @@ function ProductForm({ product, submitLabel, onSubmit }) {
                     step="1"
                     value={stock[size]}
                     onChange={(event) => setStock((prev) => ({ ...prev, [size]: event.target.value }))}
-                    className="w-full px-1 py-0.5 text-sm text-center"
+                    className="field px-2 py-2 text-center"
                     aria-label={`Stock for size ${size}`}
                     required
                   />
@@ -232,49 +232,35 @@ function ProductForm({ product, submitLabel, onSubmit }) {
             );
           })}
         </div>
-        <p className="text-xs text-gray-500 mt-1">Click the sizes it comes in, then enter how many of each are in stock.</p>
-      </div>
+      </Section>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full max-w-[500px]">
-        {DETAIL_FIELDS.map(([key, label, placeholder]) => (
-          <div key={key}>
-            <p className="mb-2">{label} <span className="text-xs text-gray-500">(optional)</span></p>
-            <input
-              onChange={setValue(key)}
-              value={values[key]}
-              className="w-full px-3 py-2"
-              type="text"
-              placeholder={placeholder}
-            />
-          </div>
-        ))}
-      </div>
+      <Section title="Product details" note="Optional. Shown under the description on the product page.">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {DETAIL_FIELDS.map(([key, label, placeholder]) => (
+            <Field key={key} label={label}>
+              <input onChange={setValue(key)} value={values[key]} className="field" type="text" placeholder={placeholder} />
+            </Field>
+          ))}
+        </div>
+        <Field label="Care instructions">
+          <textarea onChange={setValue("care")} value={values.care} className="field" placeholder="e.g. Machine wash cold, do not tumble dry" rows={3} />
+        </Field>
+      </Section>
 
-      <div className="w-full">
-        <p className="mb-2">Care instructions <span className="text-xs text-gray-500">(optional)</span></p>
-        <textarea
-          onChange={setValue("care")}
-          value={values.care}
-          className="w-full max-w-[500px] px-3 py-2"
-          placeholder="e.g. Machine wash cold, do not tumble dry"
-          rows={3}
-        />
-      </div>
+      <label className="card p-5 sm:p-6 flex items-start gap-3 cursor-pointer">
+        <input type="checkbox" id="bestseller" checked={values.bestSeller} onChange={setValue("bestSeller")} className="mt-0.5 w-5 h-5 accent-ink cursor-pointer" />
+        <span>
+          <span className="block text-sm font-semibold">Best seller</span>
+          <span className="block text-sm text-muted mt-0.5">Show it in the Best sellers row on the home page.</span>
+        </span>
+      </label>
 
-      <div className="flex gap-2 mt-2">
-        <input type="checkbox" id="bestseller" checked={values.bestSeller} onChange={setValue("bestSeller")} />
-        <label className="cursor-pointer" htmlFor="bestseller">
-          Add to bestseller
-        </label>
+      <div className="flex flex-wrap items-center gap-3 pt-2">
+        <button type="submit" disabled={saving} className="btn btn-primary">
+          {saving ? "Saving…" : submitLabel}
+        </button>
+        {cancelTo && <Link to={cancelTo} className="btn btn-ghost">Cancel</Link>}
       </div>
-
-      <button
-        type="submit"
-        disabled={saving}
-        className="w-28 py-3 mt-4 bg-black text-white cursor-pointer transition-transform duration-150 active:scale-95 disabled:bg-gray-400"
-      >
-        {saving ? "SAVING…" : submitLabel}
-      </button>
     </form>
   );
 }

@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react'
-import Navbar from './components/Navbar'
 import Sidebar from './components/Sidebar'
 import {Routes,Route,Navigate}  from 'react-router-dom'
 import Add from './pages/Add'
@@ -35,15 +34,13 @@ const App = () => {
 
 
   return (
-    <div className='bg-gray-50 min-h-screen'>
-      <ToastContainer/>
-      {token === "" ? <main><Login setToken={setToken}/></main>:
+    <div className='min-h-screen lg:flex'>
+      <ToastContainer position='bottom-right' autoClose={3500} hideProgressBar newestOnTop />
+      {token === "" ? <main className='flex-1'><Login setToken={setToken}/></main>:
       <>
-        <Navbar setToken={setToken}/>
-        <hr />
-        <div className='flex w-full'>
-          <Sidebar/>
-          <main className='w-[70%] mx-auto ml-[max(5vw,25px)] my-8 text-gray-600 text-base '>
+        <Sidebar setToken={setToken}/>
+        <main className='flex-1 min-w-0 px-4 sm:px-6 lg:px-10 py-6 sm:py-8 lg:py-10'>
+          <div className='max-w-6xl mx-auto'>
             <Routes>
               <Route path='/add' element={<Add token={token}/>} />
               <Route path='/List' element={<List token={token} />} />
@@ -52,12 +49,10 @@ const App = () => {
               {/* The home address and unknown ones open the orders */}
               <Route path='*' element={<Navigate to='/orders' replace />} />
             </Routes>
-          </main>
-        </div>
+          </div>
+        </main>
       </>
       }
-      
-    
     </div>
   )
 }

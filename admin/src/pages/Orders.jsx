@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import axios from "axios";
 import { backendUrl, currency } from "../App";
 import { toast } from "react-toastify";
-import { assets } from "../assets/assets";
+import PageHeader from "../components/PageHeader";
 import { apiError } from "../utils/apiError";
 
 // The delivery steps the admin moves orders through. Cancelling and returns have their own buttons.
@@ -12,8 +12,10 @@ const BADGES = {
   Cancelled: "bg-red-50 text-red-700",
   "Return requested": "bg-amber-50 text-amber-800",
   Returned: "bg-gray-100 text-gray-700",
-  Delivered: "bg-green-50 text-green-700",
+  Delivered: "bg-green-50 text-green-800",
 };
+
+const METHODS = { COD: "Cash on delivery", Stripe: "Card (Stripe)", Razorpay: "Razorpay" };
 
 const awaitingPayment = (order) => order.paymentMethod !== "COD" && !order.payment;
 const money = (amount) => `${currency}${Number(amount).toLocaleString("en-IN")}`;
@@ -37,25 +39,33 @@ const FILTERS = {
 function RefundInfo({ refund, onAction, busy }) {
   if (!refund) return null;
   const how = refund.method === "manual" ? "cash refund (pay the customer yourself)" : `${refund.method} refund`;
-  const tone = refund.status === "failed" ? "text-red-700" : refund.status === "processed" ? "text-green-700" : "text-amber-700";
+  const tone = refund.status === "failed" ? "bg-red-50 text-red-700" : refund.status === "processed" ? "bg-green-50 text-green-800" : "bg-amber-50 text-amber-800";
   return (
-    <div className="text-xs flex flex-col gap-1">
-      <p>
-        <span className="font-medium">Refund {money(refund.amount)}</span> · {how} · <span className={tone}>{refund.status}</span>
+    <div className="rounded-xl bg-gray-50 p-3 text-xs flex flex-col gap-2">
+      <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="font-semibold text-ink">Refund {money(refund.amount)}</span>
+        <span className="text-muted">{how}</span>
+        <span className={`pill ${tone}`}>{refund.status}</span>
       </p>
       {refund.error && <p className="text-red-700">{refund.error}</p>}
       {refund.status === "failed" && (
-        <button type="button" disabled={busy} onClick={onAction} className="self-start border border-gray-400 px-3 py-1 cursor-pointer hover:border-black disabled:opacity-50">
+        <button type="button" disabled={busy} onClick={onAction} className="btn btn-outline btn-sm self-start">
           Retry refund
         </button>
       )}
       {refund.method === "manual" && refund.status === "pending" && (
-        <button type="button" disabled={busy} onClick={onAction} className="self-start border border-gray-400 px-3 py-1 cursor-pointer hover:border-black disabled:opacity-50">
+        <button type="button" disabled={busy} onClick={onAction} className="btn btn-outline btn-sm self-start">
           Mark as paid back
         </button>
       )}
     </div>
   );
+}
+
+function PaymentPill({ order }) {
+  if (order.payment) return <span className="pill bg-green-50 text-green-800">Paid</span>;
+  if (awaitingPayment(order)) return <span className="pill bg-amber-50 text-amber-800">Awaiting payment</span>;
+  return <span className="pill bg-gray-100 text-gray-700">Pay on delivery</span>;
 }
 
 function OrderRow({ order, call }) {
@@ -75,119 +85,143 @@ function OrderRow({ order, call }) {
   const canMove = STEPS.includes(order.status) && !unpaid;
   const canCancel = STEPS.slice(0, 4).includes(order.status) && !unpaid;
   const request = order.returnRequest;
+  const address = order.address;
+  const method = METHODS[order.paymentMethod] || order.paymentMethod;
 
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-[auto_2fr_1fr] lg:grid-cols-[auto_2fr_1fr_1fr_1.2fr] gap-4 items-start border-2 border-gray-200 bg-white p-5 md:p-6 text-xs sm:text-sm text-gray-700">
-      <img className="w-12" src={assets.parcel_icon} alt="" />
-
-      <div>
-        <p className="font-medium text-gray-900 mb-1">#{orderNumber(order)}</p>
-        {order.items.map((item, index) => (
-          <p className="py-0.5" key={index}>
-            {item.name} × {item.quantity} <span className="text-gray-500">({item.size})</span>
-          </p>
-        ))}
-        <p className="mt-3 font-medium">{order.address.firstName} {order.address.lastName}</p>
-        <p>{order.address.street}</p>
-        <p>{order.address.city}, {order.address.state}, {order.address.country}, {order.address.zipcode}</p>
-        <p>{order.address.phone}</p>
-      </div>
-
-      <div className="flex flex-col gap-1">
-        <p>Items: {order.items.length}</p>
-        <p>Method: {order.paymentMethod}</p>
-        <p>
-          Payment:{" "}
-          {order.payment ? <span className="text-green-700">Done</span> : unpaid ? <span className="text-amber-700">Awaiting payment</span> : "On delivery"}
+    <article className={`card overflow-hidden ${needsAction(order) ? "ring-2 ring-amber-300" : ""}`}>
+      <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-5 py-4 bg-gray-50 border-b border-line text-sm">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <p className="font-semibold">#{orderNumber(order)}</p>
+          <p className="text-muted">{when(order.date)}</p>
+          <PaymentPill order={order} />
+        </div>
+        <p className="text-muted">
+          {order.items.length} item{order.items.length === 1 ? "" : "s"} · {method} ·{" "}
+          <span className="font-semibold text-ink text-base">{money(order.amount)}</span>
         </p>
-        <p>Date: {new Date(order.date).toLocaleDateString()}</p>
-      </div>
+      </header>
 
-      <p className="text-sm sm:text-[15px] font-medium">{money(order.amount)}</p>
+      <div className="grid gap-6 p-5 md:grid-cols-[1.5fr_1fr] lg:grid-cols-[1.5fr_1fr_1.15fr] text-sm">
+        <ul className="flex flex-col gap-3">
+          {order.items.map((item, index) => (
+            <li className="flex items-center gap-3" key={index}>
+              {item.image?.[0] ? (
+                <img className="w-12 aspect-4/5 object-cover rounded-lg bg-gray-100 shrink-0" src={item.image[0]} alt="" />
+              ) : (
+                <span className="w-12 aspect-4/5 rounded-lg bg-gray-100 shrink-0" />
+              )}
+              <div className="min-w-0">
+                <p className="font-medium leading-snug">{item.name}</p>
+                <p className="text-xs text-muted mt-0.5">
+                  Size {item.size} × {item.quantity}
+                  {item.price ? ` · ${money(item.price)} each` : ""}
+                </p>
+              </div>
+            </li>
+          ))}
+        </ul>
 
-      <div className="flex flex-col gap-3">
-        {canMove ? (
-          <select
-            aria-label={`Status of order ${orderNumber(order)}`}
-            onChange={(event) => run("status", { status: event.target.value })}
-            value={order.status}
-            disabled={busy}
-            className="p-2 font-semibold border border-gray-300 bg-white"
-          >
-            {STEPS.map((step) => <option key={step} value={step}>{step}</option>)}
-          </select>
-        ) : (
-          <span className={`self-start px-2 py-1 font-semibold ${BADGES[order.status] || "bg-gray-100"}`}>
-            {unpaid ? "Awaiting payment" : order.status}
-          </span>
-        )}
-
-        {order.status === "Cancelled" && (
-          <p className="text-xs">
-            By {order.cancelledBy === "store" ? "the store" : "the customer"}
-            {order.cancelReason && order.cancelReason !== "Cancelled by the customer" ? `: ${order.cancelReason}` : ""}
+        <div className="text-gray-700 leading-relaxed">
+          <p className="label mb-1.5">Deliver to</p>
+          <p className="font-medium text-ink">{address.firstName} {address.lastName}</p>
+          <p>{address.street}</p>
+          <p>{address.city}, {address.state} {address.zipcode}</p>
+          <p>{address.country}</p>
+          <p className="mt-1">
+            <a href={`tel:${address.phone}`} className="link">{address.phone}</a>
           </p>
-        )}
+          {address.email && <p className="break-all"><a href={`mailto:${address.email}`} className="link">{address.email}</a></p>}
+        </div>
 
-        {request && (
-          <div className="text-xs flex flex-col gap-1 border-l-2 border-amber-300 pl-2">
-            <p><span className="font-medium">Return {request.status}</span> · {when(request.requestedAt)}</p>
-            <p>Reason: {request.reason}</p>
-            {request.note && <p>Note: {request.note}</p>}
-          </div>
-        )}
+        <div className="flex flex-col gap-3 md:col-span-2 lg:col-span-1">
+          <p className="label">Status</p>
+          {canMove ? (
+            <select
+              aria-label={`Status of order ${orderNumber(order)}`}
+              onChange={(event) => run("status", { status: event.target.value })}
+              value={order.status}
+              disabled={busy}
+              className="field font-semibold cursor-pointer"
+            >
+              {STEPS.map((step) => <option key={step} value={step}>{step}</option>)}
+            </select>
+          ) : (
+            <span className={`pill self-start text-sm px-3 py-1 ${BADGES[order.status] || "bg-gray-100 text-gray-700"}`}>
+              {unpaid ? "Awaiting payment" : order.status}
+            </span>
+          )}
 
-        {order.status === "Return requested" && (
-          <div className="flex flex-col gap-2 text-xs">
-            <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note to the customer (optional)" maxLength={300} className="border border-gray-300 px-2 py-1.5" />
-            <div className="flex gap-2">
-              <button type="button" disabled={busy} onClick={() => run("return/decide", { approve: true, note })} className="bg-black text-white px-3 py-1.5 cursor-pointer disabled:opacity-50">
-                Approve return
-              </button>
-              <button type="button" disabled={busy} onClick={() => run("return/decide", { approve: false, note })} className="border border-gray-400 px-3 py-1.5 cursor-pointer disabled:opacity-50">
-                Reject
-              </button>
+          {order.status === "Cancelled" && (
+            <p className="text-xs text-muted">
+              By {order.cancelledBy === "store" ? "the store" : "the customer"}
+              {order.cancelReason && order.cancelReason !== "Cancelled by the customer" ? `: ${order.cancelReason}` : ""}
+            </p>
+          )}
+
+          {request && (
+            <div className="rounded-xl bg-amber-50 p-3 text-xs flex flex-col gap-1 text-amber-900">
+              <p><span className="font-semibold">Return {request.status}</span> · {when(request.requestedAt)}</p>
+              <p>Reason: {request.reason}</p>
+              {request.note && <p>Note: {request.note}</p>}
             </div>
-          </div>
-        )}
+          )}
 
-        <RefundInfo refund={order.refund} busy={busy} onAction={() => run("refund", {})} />
-
-        {canCancel && !cancelling && (
-          <button type="button" onClick={() => setCancelling(true)} className="self-start text-xs text-red-700 underline cursor-pointer">
-            Cancel order
-          </button>
-        )}
-        {cancelling && (
-          <form
-            className="flex flex-col gap-2 text-xs"
-            onSubmit={async (event) => {
-              event.preventDefault();
-              if (await run("admin-cancel", { reason })) setCancelling(false);
-            }}
-          >
-            <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason, shown to the customer" required maxLength={300} className="border border-gray-300 px-2 py-1.5" />
-            <div className="flex gap-2">
-              <button disabled={busy} className="bg-red-700 text-white px-3 py-1.5 cursor-pointer disabled:opacity-50">
-                {order.payment && order.paymentMethod !== "COD" ? "Cancel and refund" : "Cancel order"}
-              </button>
-              <button type="button" onClick={() => setCancelling(false)} className="border border-gray-400 px-3 py-1.5 cursor-pointer">Keep</button>
+          {order.status === "Return requested" && (
+            <div className="flex flex-col gap-2">
+              <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note to the customer (optional)" aria-label="Note to the customer (optional)" maxLength={300} className="field" />
+              <div className="flex flex-wrap gap-2">
+                <button type="button" disabled={busy} onClick={() => run("return/decide", { approve: true, note })} className="btn btn-primary btn-sm">
+                  Approve return
+                </button>
+                <button type="button" disabled={busy} onClick={() => run("return/decide", { approve: false, note })} className="btn btn-outline btn-sm">
+                  Reject
+                </button>
+              </div>
             </div>
-          </form>
-        )}
+          )}
 
-        {order.statusHistory?.length > 0 && (
-          <details className="text-xs text-gray-500">
-            <summary className="cursor-pointer">History</summary>
-            <ul className="mt-1 flex flex-col gap-0.5">
-              {order.statusHistory.map((entry, index) => (
-                <li key={index}>{when(entry.at)} · {entry.status}{entry.note ? ` (${entry.note})` : ""}</li>
-              ))}
-            </ul>
-          </details>
-        )}
+          <RefundInfo refund={order.refund} busy={busy} onAction={() => run("refund", {})} />
+
+          {canCancel && !cancelling && (
+            <button type="button" onClick={() => setCancelling(true)} className="self-start text-xs font-medium text-red-700 hover:underline underline-offset-4 py-1.5 cursor-pointer">
+              Cancel order
+            </button>
+          )}
+          {cancelling && (
+            <form
+              className="flex flex-col gap-2 rounded-xl border border-red-200 bg-red-50/50 p-3"
+              onSubmit={async (event) => {
+                event.preventDefault();
+                if (await run("admin-cancel", { reason })) setCancelling(false);
+              }}
+            >
+              <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason, shown to the customer" aria-label="Reason, shown to the customer" required maxLength={300} className="field" />
+              <div className="flex flex-wrap gap-2">
+                <button disabled={busy} className="btn btn-danger btn-sm">
+                  {order.payment && order.paymentMethod !== "COD" ? "Cancel and refund" : "Cancel order"}
+                </button>
+                <button type="button" onClick={() => setCancelling(false)} className="btn btn-ghost btn-sm">Keep</button>
+              </div>
+            </form>
+          )}
+
+          {order.statusHistory?.length > 0 && (
+            <details className="text-xs text-muted">
+              <summary className="cursor-pointer py-1.5 font-medium hover:text-ink">History</summary>
+              <ol className="mt-1 flex flex-col gap-1.5 border-l-2 border-line pl-3">
+                {order.statusHistory.map((entry, index) => (
+                  <li key={index}>
+                    <span className="text-ink">{entry.status}</span> · {when(entry.at)}
+                    {entry.note ? <span className="block">{entry.note}</span> : null}
+                  </li>
+                ))}
+              </ol>
+            </details>
+          )}
+        </div>
       </div>
-    </div>
+    </article>
   );
 }
 
@@ -238,32 +272,34 @@ const Orders = ({ token }) => {
 
   return (
     <div>
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-        <h1 className="text-lg">
-          Orders <span className="text-sm text-gray-500">{loading ? "" : `(${orders.length})`}</span>
-        </h1>
-        <div className="flex flex-wrap gap-2 text-sm" role="group" aria-label="Show orders">
-          {Object.entries(FILTERS).map(([key, { label }]) => (
-            <button
-              key={key}
-              type="button"
-              aria-pressed={filter === key}
-              onClick={() => setFilter(key)}
-              className={`px-3 py-1.5 border cursor-pointer ${filter === key ? "bg-black text-white border-black" : "bg-white border-gray-300 hover:border-black"}`}
-            >
-              {label}
-              {key === "action" && actionCount > 0 && <span className="ml-1.5 bg-amber-400 text-black text-xs px-1.5 rounded-full">{actionCount}</span>}
-            </button>
-          ))}
-        </div>
+      <PageHeader title="Orders" note={loading ? "Loading…" : `${orders.length} order${orders.length === 1 ? "" : "s"}`} />
+
+      <div className="flex flex-wrap gap-2 mb-6" role="group" aria-label="Show orders">
+        {Object.entries(FILTERS).map(([key, { label }]) => (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={filter === key}
+            onClick={() => setFilter(key)}
+            className={`inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium cursor-pointer transition-colors ${filter === key ? "bg-ink text-paper border-ink" : "bg-white border-gray-300 hover:border-ink"}`}
+          >
+            {label}
+            {key === "action" && actionCount > 0 && (
+              <span className={`min-w-5 h-5 px-1.5 rounded-full text-[11px] leading-5 font-semibold ${filter === key ? "bg-paper text-ink" : "bg-accent text-white"}`}>{actionCount}</span>
+            )}
+          </button>
+        ))}
       </div>
 
-      {loading && <p className="py-10 text-center text-gray-500">Loading orders…</p>}
+      {loading && <p className="py-16 text-center text-muted">Loading orders…</p>}
       {!loading && shown.length === 0 && (
-        <p className="py-10 text-center text-gray-500">{filter === "all" ? "No orders yet." : "No orders here."}</p>
+        <div className="card py-16 px-6 text-center">
+          <p className="font-display text-2xl mb-2">{filter === "all" ? "No orders yet" : "Nothing here"}</p>
+          <p className="text-sm text-muted">{filter === "all" ? "New orders show up here as soon as they're placed." : "No orders match this filter right now."}</p>
+        </div>
       )}
 
-      <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-4">
         {shown.map((order) => <OrderRow key={order._id} order={order} call={call} />)}
       </div>
     </div>

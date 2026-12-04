@@ -3,6 +3,7 @@ import axios from "axios";
 import { backendUrl } from "../App";
 import { toast } from "react-toastify";
 import ProductForm from "../components/ProductForm";
+import PageHeader from "../components/PageHeader";
 import { apiError } from "../utils/apiError";
 
 function Add({ token }) {
@@ -26,8 +27,8 @@ function Add({ token }) {
 
   return (
     <>
-      <h1 className="mb-4 text-lg">Add product</h1>
-      <ProductForm key={formKey} submitLabel="ADD" onSubmit={addProduct} />
+      <PageHeader title="Add product" note="It goes on sale as soon as you add it." />
+      <ProductForm key={formKey} submitLabel="Add product" onSubmit={addProduct} cancelTo="/list" />
     </>
   );
 }

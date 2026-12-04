@@ -4,6 +4,8 @@ import axios from "axios";
 import { toast } from "react-toastify";
 import { backendUrl } from "../App";
 import ProductForm from "../components/ProductForm";
+import PageHeader from "../components/PageHeader";
+import { ArrowLeftIcon } from "../components/Icons";
 import { apiError } from "../utils/apiError";
 
 function Edit({ token }) {
@@ -35,14 +37,30 @@ function Edit({ token }) {
     }
   };
 
-  if (error) return <p className="text-red-600">{error}</p>;
-  if (!product) return <p>Loading…</p>;
+  const back = (
+    <Link to="/list" className="inline-flex items-center gap-1.5 py-1.5 text-sm text-muted hover:text-ink mb-3">
+      <ArrowLeftIcon className="w-4 h-4" /> Products
+    </Link>
+  );
+
+  if (error) {
+    return (
+      <>
+        {back}
+        <div className="card py-16 px-6 text-center">
+          <h1 className="font-display text-2xl mb-2">Can't open this product</h1>
+          <p className="text-sm text-muted">{error}</p>
+        </div>
+      </>
+    );
+  }
+  if (!product) return <p className="py-16 text-center text-muted">Loading…</p>;
 
   return (
     <>
-      <Link to="/list" className="text-sm text-gray-500 hover:text-black">← Back to products</Link>
-      <h1 className="mt-2 mb-4 text-lg">Edit product</h1>
-      <ProductForm key={product._id} product={product} submitLabel="SAVE" onSubmit={saveProduct} />
+      {back}
+      <PageHeader title="Edit product" note={product.name} />
+      <ProductForm key={product._id} product={product} submitLabel="Save changes" onSubmit={saveProduct} cancelTo="/list" />
     </>
   );
 }
