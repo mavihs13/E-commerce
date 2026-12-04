@@ -22,7 +22,16 @@ function Hero() {
         </div>
       </div>
       <div className='relative min-h-72 md:min-h-[32rem]'>
-        <img src={assets.hero_img} className='absolute inset-0 w-full h-full object-cover' alt='Knitwear and jackets on a clothes rail' />
+        <img
+          src={assets.hero_img}
+          srcSet={assets.hero_srcset}
+          sizes='(min-width: 768px) 50vw, 100vw'
+          width={1600}
+          height={1200}
+          fetchPriority='high'
+          className='absolute inset-0 w-full h-full object-cover'
+          alt='Knitwear and jackets on a clothes rail'
+        />
       </div>
     </section>
   )

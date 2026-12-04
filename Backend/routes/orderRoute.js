@@ -8,6 +8,7 @@ import {
 import adminAuth from "../middleware/adminAuth.js"
 import authUser, { requireVerifiedEmail } from "../middleware/auth.js";
 import validate from "../middleware/validate.js";
+import { orderLimiter } from "../middleware/rateLimits.js";
 import {
     placeOrderSchema, updateStatusSchema, verifyStripeSchema, verifyRazorpaySchema,
     cancelOrderSchema, adminCancelOrderSchema, returnRequestSchema, decideReturnSchema, orderIdSchema, listOrdersSchema,
@@ -23,9 +24,9 @@ orderRouter.post('/return/decide',adminAuth,validate(decideReturnSchema),decideR
 orderRouter.post('/refund',adminAuth,validate(orderIdSchema),refundAction)
 
 //PAYMENT FEATURES (a confirmed email is needed to order)
-orderRouter.post('/place',authUser,requireVerifiedEmail,validate(placeOrderSchema),placeOrder)
-orderRouter.post('/stripe',authUser,requireVerifiedEmail,validate(placeOrderSchema),placeOrderStrip)
-orderRouter.post('/razorpay',authUser,requireVerifiedEmail,validate(placeOrderSchema),placeOrderRazorpay)
+orderRouter.post('/place',authUser,orderLimiter,requireVerifiedEmail,validate(placeOrderSchema),placeOrder)
+orderRouter.post('/stripe',authUser,orderLimiter,requireVerifiedEmail,validate(placeOrderSchema),placeOrderStrip)
+orderRouter.post('/razorpay',authUser,orderLimiter,requireVerifiedEmail,validate(placeOrderSchema),placeOrderRazorpay)
 
 //USER FEATURE
 orderRouter.post('/userorders',authUser,userOrders)

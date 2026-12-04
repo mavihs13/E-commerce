@@ -69,7 +69,7 @@ describe("POST /api/user/login", () => {
 });
 
 describe("POST /api/user/admin", () => {
-    it("returns an admin token that expires in 1 day", async () => {
+    it("returns an admin token that expires in 12 hours", async () => {
         const res = await api()
             .post("/api/user/admin")
             .send({ email: process.env.ADMIN_EMAIL, password: process.env.ADMIN_PASSWORD });
@@ -77,7 +77,7 @@ describe("POST /api/user/admin", () => {
         expect(res.body.success).toBe(true);
         const decoded = jwt.verify(res.body.token, secret());
         expect(decoded).toMatchObject({ role: "admin", email: process.env.ADMIN_EMAIL });
-        expect(decoded.exp - decoded.iat).toBe(DAY);
+        expect(decoded.exp - decoded.iat).toBe(DAY / 2);
     });
 
     it("rejects a wrong password", async () => {

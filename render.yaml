@@ -1,0 +1,68 @@
+# Render Blueprint for the API. In Render: New > Blueprint > pick this repository.
+# Render asks for every value marked "sync: false" when the Blueprint is first applied.
+# The storefront and admin panel are deployed separately on Vercel (see README).
+services:
+  - type: web
+    name: z-collections-api
+    runtime: node
+    rootDir: Backend
+    # Singapore is the closest Render region to India
+    region: singapore
+    # The free plan sleeps after 15 idle minutes (the first request then takes about a minute,
+    # and live updates disconnect). Use starter or above for a live shop.
+    plan: starter
+    buildCommand: npm ci --omit=dev
+    startCommand: node Server.js
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: MONGODB_URL
+        sync: false
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      # The storefront and admin addresses, comma-separated, e.g.
+      # https://z-collections.vercel.app,https://z-collections-admin.vercel.app
+      - key: CORS_ORIGINS
+        sync: false
+      # The storefront address, for links in emails
+      - key: STORE_URL
+        sync: false
+      - key: STORE_TIMEZONE
+        value: Asia/Kolkata
+      - key: CLOUDINARY_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_SECRET_KEY
+        sync: false
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: RAZORPAY_WEBHOOK_SECRET
+        sync: false
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+      # Optional: turns on the AI stylist
+      - key: ANTHROPIC_API_KEY
+        sync: false

@@ -1,6 +1,7 @@
 import { Server } from 'socket.io'
 import { checkUserToken } from '../middleware/auth.js'
 import { checkAdminToken } from '../middleware/adminAuth.js'
+import { corsOrigin } from '../config/cors.js'
 
 // Live updates over Socket.io. Each customer listens in their own room and the admin panel
 // in a shared one; the server pushes small "something changed" events and the apps refetch.
@@ -26,7 +27,13 @@ const identify = async (token) => {
 }
 
 export const attachRealtime = (httpServer) => {
-    io = new Server(httpServer, { cors: { origin: '*' }, serveClient: false })
+    io = new Server(httpServer, {
+        // The same sites as the API (CORS_ORIGINS)
+        cors: { origin: corsOrigin },
+        serveClient: false,
+        // The apps only listen; nothing they send needs more than this
+        maxHttpBufferSize: 10 * 1024,
+    })
 
     io.use(async (socket, next) => {
         try {

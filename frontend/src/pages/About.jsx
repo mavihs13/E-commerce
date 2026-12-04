@@ -14,7 +14,7 @@ function About() {
     <div className='pt-10'>
       <section className='grid gap-10 md:grid-cols-2 items-center'>
         <div className='overflow-hidden rounded-3xl bg-sand'>
-          <img src={assets.about_img} className='w-full aspect-4/5 md:aspect-auto object-cover' alt='Folded clothes and accessories' />
+          <img src={assets.about_img} width={1029} height={1046} className='w-full aspect-4/5 md:aspect-auto object-cover' alt='Folded clothes and accessories' />
         </div>
         <div className='flex flex-col gap-5 text-gray-600 leading-relaxed'>
           <p className='eyebrow'>About us</p>

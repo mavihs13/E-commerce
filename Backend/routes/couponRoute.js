@@ -3,13 +3,14 @@ import { applyCoupon, listOffers, listCoupons, addCoupon, updateCoupon, editCoup
 import authUser from "../middleware/auth.js";
 import adminAuth from "../middleware/adminAuth.js";
 import validate from "../middleware/validate.js";
+import { couponLimiter } from "../middleware/rateLimits.js";
 import { applyCouponSchema, addCouponSchema, updateCouponSchema, editCouponSchema, couponIdSchema } from "../validation/schemas.js";
 
 const couponRouter = express.Router();
 
 // Customers
 couponRouter.get("/offers", listOffers);
-couponRouter.post("/apply", authUser, validate(applyCouponSchema), applyCoupon);
+couponRouter.post("/apply", authUser, couponLimiter, validate(applyCouponSchema), applyCoupon);
 
 // Admin
 couponRouter.post("/list", adminAuth, listCoupons);

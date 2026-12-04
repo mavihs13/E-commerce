@@ -23,6 +23,13 @@ import {
 import authUser from '../middleware/auth.js';
 import validate from '../middleware/validate.js';
 import {
+    authLimiter,
+    loginLimiter,
+    registerLimiter,
+    emailIpLimiter,
+    emailRecipientLimiter,
+} from '../middleware/rateLimits.js';
+import {
     registerSchema,
     loginSchema,
     forgotPasswordSchema,
@@ -38,20 +45,20 @@ import {
 
 const userRouter = express.Router();
 
-userRouter.post('/register',validate(registerSchema),registerUser)
-userRouter.post('/login',validate(loginSchema),loginUser)
-userRouter.post('/admin',validate(loginSchema),adminLogin)
+userRouter.post('/register',authLimiter,registerLimiter,validate(registerSchema),registerUser)
+userRouter.post('/login',authLimiter,loginLimiter,validate(loginSchema),loginUser)
+userRouter.post('/admin',authLimiter,loginLimiter,validate(loginSchema),adminLogin)
 
 // Password reset and email confirmation links
-userRouter.post('/forgot-password',validate(forgotPasswordSchema),forgotPassword)
-userRouter.post('/reset-password',validate(resetPasswordSchema),resetPassword)
-userRouter.post('/verify-email',validate(verifyEmailSchema),verifyEmail)
-userRouter.post('/resend-verification',authUser,resendVerification)
+userRouter.post('/forgot-password',emailIpLimiter,emailRecipientLimiter,validate(forgotPasswordSchema),forgotPassword)
+userRouter.post('/reset-password',authLimiter,validate(resetPasswordSchema),resetPassword)
+userRouter.post('/verify-email',authLimiter,validate(verifyEmailSchema),verifyEmail)
+userRouter.post('/resend-verification',authUser,emailIpLimiter,emailRecipientLimiter,resendVerification)
 
 // Signed-in customer's account
 userRouter.post('/profile',authUser,getProfile)
 userRouter.post('/profile/update',authUser,validate(updateProfileSchema),updateProfile)
-userRouter.post('/change-password',authUser,validate(changePasswordSchema),changePassword)
+userRouter.post('/change-password',authUser,authLimiter,validate(changePasswordSchema),changePassword)
 
 userRouter.post('/address/add',authUser,validate(addAddressSchema),addAddress)
 userRouter.post('/address/update',authUser,validate(updateAddressSchema),updateAddress)

@@ -6,6 +6,7 @@ import {
 import authUser from "../middleware/auth.js";
 import adminAuth from "../middleware/adminAuth.js";
 import validate from "../middleware/validate.js";
+import { reviewLimiter } from "../middleware/rateLimits.js";
 import {
     reviewListQuerySchema, productIdSchema, saveReviewSchema,
     adminReviewListSchema, reviewIdSchema, hideReviewSchema, replyReviewSchema,
@@ -15,7 +16,7 @@ const reviewRouter = express.Router();
 
 reviewRouter.get("/list", validate(reviewListQuerySchema, "query"), listReviews);
 reviewRouter.post("/mine", authUser, validate(productIdSchema), myReview);
-reviewRouter.post("/save", authUser, validate(saveReviewSchema), saveReview);
+reviewRouter.post("/save", authUser, reviewLimiter, validate(saveReviewSchema), saveReview);
 reviewRouter.post("/remove", authUser, validate(productIdSchema), removeReview);
 
 // Admin: read, hide, answer and delete reviews

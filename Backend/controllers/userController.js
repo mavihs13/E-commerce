@@ -1,5 +1,6 @@
 import userModel from "../models/userModel.js";
 import bcrypt from "bcrypt";
+import crypto from "crypto";
 import jwt from "jsonwebtoken";
 import { createOneTimeToken, hashToken, HOUR } from "../utils/tokens.js";
 import { sendPasswordResetEmail, sendVerificationEmail } from "../utils/email.js";
@@ -90,11 +91,21 @@ const registerUser = async (req, res) => {
   }
 };
 
+// Compares in constant time, so response times don't give away how much of a guess was right
+const sameText = (a, b) =>
+  crypto.timingSafeEqual(
+    crypto.createHash("sha256").update(String(a)).digest(),
+    crypto.createHash("sha256").update(String(b)).digest(),
+  );
+
 const adminLogin = async (req, res) => {
   try {
     const {email,password} = req.body
-    if(email===process.env.ADMIN_EMAIL && password===process.env.ADMIN_PASSWORD){
-      const token = jwt.sign({role:'admin',email},process.env.JWT_SECRET,{expiresIn:'1d'})
+    // Both are checked every time, so a right email with a wrong password takes no longer
+    const emailMatches = sameText(email, process.env.ADMIN_EMAIL)
+    const passwordMatches = sameText(password, process.env.ADMIN_PASSWORD)
+    if(emailMatches && passwordMatches){
+      const token = jwt.sign({role:'admin',email},process.env.JWT_SECRET,{expiresIn:'12h'})
       res.json({success:true,token})
     }else{
       res.json({success:false,message:"Invalid credentails"})

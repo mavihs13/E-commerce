@@ -1,111 +1,481 @@
 # Z-Collections
 
-A full-stack clothing store built with the MERN stack: a customer storefront, an admin panel and a REST API, with card and UPI payments through Stripe and Razorpay.
+A full-stack clothing store built with the MERN stack. It has three parts: a customer storefront, an admin panel and a REST API. Payments work by UPI and card (Razorpay, Stripe) or cash on delivery. On top of that there are live order updates, an AI stylist powered by Claude, and an installable offline-capable app.
 
-| App | Folder | Stack |
+[![CI](https://github.com/mavihs13/E-commerce/actions/workflows/ci.yml/badge.svg)](https://github.com/mavihs13/E-commerce/actions/workflows/ci.yml)
+![Node.js 20.19+](https://img.shields.io/badge/Node.js-20.19%2B-339933?logo=node.js&logoColor=white)
+![React 19](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
+![Express 5](https://img.shields.io/badge/Express-5-000000?logo=express&logoColor=white)
+![MongoDB](https://img.shields.io/badge/MongoDB-Mongoose%209-47A248?logo=mongodb&logoColor=white)
+
+![The storefront home page with the AI stylist suggesting tops that go with blue jeans](docs/screenshots/storefront-stylist.webp)
+
+## Contents
+
+- [Highlights](#highlights)
+- [Screenshots](#screenshots)
+- [Tech stack](#tech-stack)
+- [Features](#features)
+- [Security and reliability](#security-and-reliability)
+- [Getting started](#getting-started)
+- [Configuration](#configuration)
+- [Payments, email and the AI stylist](#payments-email-and-the-ai-stylist)
+- [Testing](#testing)
+- [Deployment](#deployment)
+- [API reference](#api-reference)
+- [Project structure](#project-structure)
+- [Upgrading a database from v1](#upgrading-a-database-from-v1)
+
+## Highlights
+
+- **A complete shop:** catalogue search and filters, stock per size, cart and wishlist, saved addresses, discount codes, reviews, order tracking, cancellations, returns and refunds.
+- **Real payments, handled safely:** Razorpay (UPI first), Stripe and cash on delivery. Totals are computed on the server, payments are confirmed with the provider and signed webhooks, and stock can never be oversold.
+- **Admin panel:** a sales dashboard, order workflow, returns queue, product and stock management, discount codes and review moderation.
+- **Live updates:** order changes and notifications appear instantly in both apps over Socket.io.
+- **AI stylist:** a chat that finds real, in-stock products and puts outfits together, built on the Claude API with tool use and streaming.
+- **Installable app:** the storefront is a PWA that opens offline with the last catalogue seen.
+- **Production-ready:**
+  - Rate limits, security headers, a CORS allow-list and a Content Security Policy.
+  - Startup checks on the settings, a health check and graceful shutdown.
+  - A Render Blueprint and a Dockerfile.
+  - 314 API tests, plus Playwright end-to-end tests in CI.
+
+## Screenshots
+
+| Product page | Checkout |
+|---|---|
+| ![Product page with sizes, stock, fit summary and product details](docs/screenshots/product.webp) | ![Checkout with UPI recommended, card and cash on delivery, and a discount code applied](docs/screenshots/checkout.webp) |
+
+| Admin dashboard | Stylist on a phone |
+|---|---|
+| ![Admin dashboard with items waiting, 30-day figures and sales by day](docs/screenshots/admin-dashboard.webp) | ![The AI stylist filling a phone screen, showing product cards](docs/screenshots/phone-stylist.webp) |
+
+## Tech stack
+
+| Part | Folder | Built with |
 |---|---|---|
-| Storefront | [`frontend/`](frontend/) | React 19, Vite, Tailwind CSS, React Router |
-| Admin panel | [`admin/`](admin/) | React 19, Vite, Tailwind CSS |
-| API | [`Backend/`](Backend/) | Node.js, Express 5, MongoDB (Mongoose), zod |
+| Storefront | [`frontend/`](frontend/) | React 19, Vite, Tailwind CSS 4, React Router, Socket.io client, vite-plugin-pwa |
+| Admin panel | [`admin/`](admin/) | React 19, Vite, Tailwind CSS 4, Recharts, Socket.io client |
+| API | [`Backend/`](Backend/) | Node.js, Express 5, MongoDB with Mongoose, zod, Socket.io, helmet, express-rate-limit |
+| Services | | Cloudinary (images), Stripe and Razorpay (payments), any SMTP service (email), Claude API (stylist) |
+| Tests | [`Backend/tests/`](Backend/tests/), [`e2e/`](e2e/) | Vitest, Supertest, mongodb-memory-server, Playwright |
 
 ```
-frontend (store) ─┐   REST + Socket.io   ┌─► MongoDB    users, products, orders
-                  ├─► Backend API ───────┼─► Cloudinary product images
-admin (panel) ────┘                      ├─► Stripe / Razorpay payments
+frontend (store) ─┐   REST + Socket.io   ┌─► MongoDB     users, products, orders, reviews
+                  ├─► Backend API ───────┼─► Cloudinary  product images
+admin (panel) ────┘                      ├─► Stripe / Razorpay  payments and refunds
+                                         ├─► SMTP        account and order emails
                                          └─► Claude API  AI stylist (optional)
 ```
 
 ## Features
 
-**Customers:** search products, filter by category, type, size in stock and colour, sort, and browse page by page · see which sizes are sold out or nearly gone · product details (material, fit, care…) · cart kept in the browser before logging in and added to their account when they log in · wishlist · account page with saved delivery addresses to pick at checkout · forgot password by email · email confirmation before the first order · checkout with cash on delivery, Stripe or Razorpay (UPI, cards) · order tracking timeline · cancel an order until it ships (paid orders are refunded automatically) · ask to return an order within 7 days of delivery · emails when an order is placed, ships, is out for delivery, is delivered, cancelled, returned or refunded.
+### Storefront
 
-Customers also get reviews and star ratings (from people who bought the product) with a fit summary and size guide · discount codes at checkout · recently viewed products and "frequently bought together" · a UPI-first checkout · an in-app notification inbox for order updates, new arrivals and changes to products they saved.
+- **Finding things:**
+  - Search with best matches first.
+  - Filters for category, type, size in stock, colour and price; sorting and paging.
+  - Sold-out and nearly-gone sizes are marked.
+- **Product pages:**
+  - Photos and details (material, fit, care).
+  - A size guide and a fit summary drawn from reviews.
+  - Star ratings and reviews from verified buyers.
+  - "Frequently bought together" and recently viewed products.
+- **Cart and checkout:**
+  - The cart is kept in the browser before signing in and merged into the account afterwards.
+  - Discount codes and saved delivery addresses.
+  - A UPI-first checkout: Razorpay for UPI, cards and net banking, Stripe for cards, or cash on delivery.
+- **Accounts:**
+  - Email confirmation before the first order, and password reset by email.
+  - A profile with saved addresses, plus a wishlist.
+  - An in-app notification inbox for order updates, new arrivals and changes to saved products.
+- **After buying:**
+  - An order timeline.
+  - Cancel until the order ships; paid orders are refunded automatically.
+  - Ask for a return within 7 days of delivery.
+  - Emails at every step: placed, shipped, out for delivery, delivered, cancelled, returned, refunded.
 
-**Live updates:** while the store or admin panel is open, order changes and notifications arrive as they happen over Socket.io: a customer sees their order move to Shipped, the admin sees new orders, cancellations and return requests appear, with menu badges and dashboard figures updating in place. Without a live connection (see [Live updates](#live-updates)) both apps check every 60 seconds and when they regain focus.
+### Admin panel
 
-**AI stylist:** a chat on the storefront that finds clothes in the catalogue and suggests outfits ("something for a summer wedding under ₹3,000"), answering with product cards. It uses Claude with two read-only tools: a catalogue search (category, type, size in stock, price, words) and a "show these products" tool, so it only ever shows real products in stock. It's switched off until you add an API key; see [AI stylist](#ai-stylist).
+- **Dashboard:**
+  - Sales by day.
+  - Best sellers, order statuses, payment methods, discount codes, reviews and low stock.
+  - Every figure is compared with the previous 7, 30 or 90 days.
+- **Orders:**
+  - Search, payment and date filters, and paging.
+  - Move orders through packing, shipping and delivery, or cancel one with a reason the customer sees.
+- **Returns and refunds:**
+  - A queue to approve or reject return requests.
+  - Retry a refund the payment provider refused, or record a cash refund.
+- **Products:**
+  - Add and edit products with up to four images and stock per size.
+- **Discount codes:** each code's orders, discount given and sales.
+- **Reviews:** hide or show, reply as the store, delete.
+- **Alerts:** menu badges and an inbox for new orders, cancellations, return requests and failed refunds.
 
-**Installable app:** the storefront is a PWA. Shoppers can install it from the browser (or the "Install the app" button in the footer), it opens like an app, and without a connection it still opens and shows the catalogue they last loaded. Carts, orders and accounts are never stored offline.
+### Live updates
 
-**Admin:** a dashboard (sales by day, best sellers, order statuses, payment methods, discount codes, reviews, low stock, compared with the previous 7, 30 or 90 days) · add and edit products with up to four images (replace or remove each one) · stock per size · list and remove products · orders with search, payment and date filters and paging · move orders through packing, shipping and delivery · cancel an order with a reason · a returns queue to approve or reject requests · retry a refund the payment service refused, or record a cash refund paid by hand · discount codes with what each has given and sold · review moderation (hide, reply, delete) · in-app alerts for new orders, customer cancellations and returns, and failed refunds.
+While either app is open, changes arrive over Socket.io as they happen:
+- A shopper sees their order move to Shipped without reloading.
+- The admin sees new orders, cancellations and return requests appear.
+- Badges and dashboard figures update in place.
 
-**How the backend keeps it safe**
-- Order totals are calculated on the server from product prices in the database; prices sent by the browser are ignored.
-- Stock can't be oversold: each order takes its items with a single conditional update per size, so two customers can't both buy the last one. If an online payment fails or is cancelled, the items go back in stock.
-- Payments are confirmed with Stripe or Razorpay themselves (session lookup / HMAC signature check), never from a flag in the URL. Signed webhooks from both record payments even when the customer closes the tab before coming back to the store.
-- Online orders left unpaid for 30 minutes are removed and their stock is returned. A payment that arrives for an order already removed is refunded automatically.
-- Marking an order paid, cancelling, refunding and deciding a return are each done with one conditional update, so a double click or a repeated webhook can't refund twice or return stock twice.
-- Every request body is validated with zod; unknown fields are dropped.
-- Passwords are hashed with bcrypt; login tokens expire (7 days for customers, 1 day for the admin). Changing or resetting a password logs out every other session.
-- Password reset and email confirmation links are single-use and expire (1 hour / 24 hours). Only a SHA-256 hash of each link's token is stored. Asking for a reset gives the same answer whether or not the email has an account.
+Each connection signs in with the user's login token and joins only its own channel. Without a live connection, both apps check every 60 seconds.
 
-## Running it locally
+### AI stylist
 
-**You need:** Node.js 20.19 or later, a MongoDB database ([Atlas](https://www.mongodb.com/atlas) free tier works), a [Cloudinary](https://cloudinary.com) account and a [Stripe](https://stripe.com) test key. Razorpay is optional.
+"Ask our stylist" opens a chat that suggests outfits from the shop ("something for a summer wedding under ₹3,000") and answers with product cards.
+
+- Claude gets two read-only tools: a catalogue search (category, type, size in stock, price, words) and a "show these products" tool. It can only recommend real products in stock.
+- Answers stream as they are written. Shoppers can stop an answer, and the chat survives page changes.
+- It is off until an API key is configured (see [Turning on the AI stylist](#turning-on-the-ai-stylist)).
+
+### Installable app (PWA)
+
+- Shoppers can install the storefront from the browser or the "Install the app" button in the footer.
+- Offline, it still opens with the pages and catalogue it has seen, and a bar says the connection is gone.
+- Carts, orders and accounts are never stored offline.
+
+## Security and reliability
+
+**Money and stock**
+- Order totals are calculated on the server from database prices; prices sent by the browser are ignored.
+- Stock can't be oversold. Each order takes its items with one conditional update per size, and a failed or cancelled online payment puts them back.
+- Payments are confirmed with Stripe or Razorpay themselves (session lookup, HMAC signature check), never from a URL flag. Signed webhooks record payments even when the shopper closes the tab.
+- Paying, cancelling, refunding and deciding a return are each a single conditional update. A double click or a repeated webhook can't refund twice or restock twice.
+- Online orders left unpaid for 30 minutes are removed and their stock returned. A payment that arrives for a removed order is refunded automatically.
+
+**Accounts**
+- Passwords are hashed with bcrypt.
+- Login tokens expire after 7 days for customers and 12 hours for the admin.
+- Changing or resetting a password signs out every other session.
+- Reset and confirmation links are single-use and expire after 1 hour and 24 hours respectively. Only a SHA-256 hash of each link's token is stored.
+- Asking for a reset gives the same answer whether or not the email has an account.
+
+**The API**
+- Every request body is validated with zod, and unknown fields are dropped.
+- Requests are rate limited. A refusal returns HTTP 429 with the time to wait. Limits apply to:
+  - sign-in attempts, per email and per address;
+  - new accounts;
+  - password reset and confirmation emails, per address and per inbox;
+  - orders, discount codes and reviews, per account;
+  - the stylist, per shopper;
+  - all API requests: 300 a minute per address.
+- Only the storefront and admin may call the API from a browser (`CORS_ORIGINS`).
+- Responses carry security headers (helmet), and request bodies are capped at 100 KB.
+- The admin password is compared in constant time.
+
+**The apps**
+- Production builds carry a Content Security Policy that only runs the site's own scripts (plus Razorpay's checkout). An injected script can't load, so it can't read the login token.
+- Static hosting adds anti-framing, no-sniffing and referrer headers.
+
+**Running it**
+- In production, the API refuses to start with a weak `JWT_SECRET` or admin password, or without `CORS_ORIGINS`. It also warns about half-configured features.
+- `/health` reports the server and database status.
+- On redeploys it shuts down gracefully, finishing requests in progress.
+
+## Getting started
+
+**You need:**
+- Node.js 20.19 or later.
+- A MongoDB database (the [Atlas](https://www.mongodb.com/atlas) free tier works).
+- A [Cloudinary](https://cloudinary.com) account.
+- A [Stripe](https://stripe.com) test key.
+
+Razorpay, SMTP and the Claude API are optional.
 
 ```bash
+git clone https://github.com/mavihs13/E-commerce.git
+cd E-commerce
+
 # 1. API
 cd Backend
-cp .env.example .env      # fill in the values (see below)
+cp .env.example .env      # fill in MONGODB_URL, JWT_SECRET, ADMIN_EMAIL, ADMIN_PASSWORD and Cloudinary
 npm install
-npm run server            # http://localhost:4004
+npm run server            # http://localhost:4004 (restarts on changes)
 
-# 2. Storefront (new terminal)
+# 2. Storefront, in a new terminal
 cd frontend
 cp .env.example .env
 npm install
 npm run dev               # http://localhost:5173
 
-# 3. Admin panel (new terminal)
+# 3. Admin panel, in a new terminal
 cd admin
 cp .env.example .env
 npm install
-npm run dev               # http://localhost:5174
+npm run dev               # http://localhost:5174, sign in with ADMIN_EMAIL and ADMIN_PASSWORD
 ```
 
-### Environment variables
+Add products from the admin panel (Add product), then shop from the storefront. In development, emails aren't sent; they are printed in the API's console, links included, so you can confirm an account from there.
 
-`Backend/.env` ([example](Backend/.env.example)):
+| Folder | Scripts |
+|---|---|
+| `Backend/` | `npm start` (production), `npm run server` (development), `npm test`, `npm run lint`, `npm run migrate:sizes` |
+| `frontend/`, `admin/` | `npm run dev`, `npm run build`, `npm run preview`, `npm run lint` |
+| `e2e/` | `npm test`, `npm run report` |
+
+## Configuration
+
+### API (`Backend/.env`)
+
+See [`Backend/.env.example`](Backend/.env.example) for a commented template.
+
+**Required**
 
 | Variable | What it is |
 |---|---|
-| `PORT` | API port, default `4004` |
-| `MONGODB_URL` | Connection string **without** a database name or `?options`; the app adds `/e-commerce` |
-| `JWT_SECRET` | Long random string used to sign login tokens |
-| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Login for the admin panel |
-| `CLOUDINARY_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_SECRET_KEY` | Cloudinary credentials |
-| `STRIPE_SECRET_KEY` | Stripe secret key (`sk_test_...` for testing) |
-| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | Optional; without them Razorpay checkout says it isn't configured |
-| `STORE_URL` | The storefront's address, for links in emails (default `http://localhost:5173`) |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | Any SMTP service (Resend, Brevo, Gmail…) for account and order emails. Leave `SMTP_HOST` empty in development and the emails, links included, are printed in the API's console. |
-| `STRIPE_WEBHOOK_SECRET` | Signing secret of the Stripe webhook (`whsec_...`); see below |
-| `RAZORPAY_WEBHOOK_SECRET` | The secret you choose when adding the Razorpay webhook; see below |
-| `CRON_SECRET` | Only for hosts that don't keep the server running, such as Vercel; see below |
-| `STORE_TIMEZONE` | Time zone the dashboard counts days in (default `Asia/Kolkata`) |
-| `ANTHROPIC_API_KEY` | Optional; turns on the AI stylist (see below) |
-| `STYLIST_ENABLED` | `false` switches the stylist off even with a key; `true` switches it on without one, using an `ant auth login` sign-in (local development) |
-| `STYLIST_MODEL`, `STYLIST_EFFORT` | Model and effort level for the stylist (default `claude-opus-5-5`, `low`) |
-| `STYLIST_LIMIT` | Stylist messages each shopper (or guest address) can send per hour (default 30) |
+| `MONGODB_URL` | Connection string without a database name (options such as `?retryWrites=true` are fine) |
+| `JWT_SECRET` | Long random string that signs login tokens; 32+ characters in production |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Admin panel login; the password needs 12+ characters in production |
+| `CLOUDINARY_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_SECRET_KEY` | Where product images are stored |
+| `CORS_ORIGINS` | Production only: the storefront and admin addresses, comma-separated. `*` matches one part of a host name (`https://my-shop-*.vercel.app`). Empty allows every site, which only development accepts. |
 
-`frontend/.env` and `admin/.env`: `VITE_BACKEND_URL=http://localhost:4004`. Add `VITE_LIVE_UPDATES=false` when the API runs somewhere that can't keep connections open (see below).
+**Server**
+
+| Variable | What it is |
+|---|---|
+| `NODE_ENV` | `production` on the live server: turns on the startup checks and trusts the host's proxy |
+| `PORT` | Default `4004` |
+| `MONGODB_DB` | Database name, default `e-commerce` |
+| `STORE_URL` | The storefront's address, for links in emails (default `http://localhost:5173`) |
+| `STORE_TIMEZONE` | Time zone the dashboard counts days in (default `Asia/Kolkata`) |
+| `TRUST_PROXY` | Number of proxies in front of the API, so limits count real visitor addresses (default 1 in production, 0 otherwise) |
+| `RATE_LIMITS`, `API_RATE_LIMIT` | `RATE_LIMITS=off` turns the limits off (local load testing only); `API_RATE_LIMIT` is requests per minute per address (default 300) |
+| `CRON_SECRET` | Only on hosts that don't keep the server running, such as Vercel (see [unpaid orders](#unpaid-orders)) |
+
+**Payments, email and the stylist** (all optional)
+
+| Variable | What it is |
+|---|---|
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Stripe key (`sk_test_...` for testing) and webhook signing secret (`whsec_...`) |
+| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | Razorpay keys and the webhook secret you choose; without keys, checkout says Razorpay isn't set up |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | Any SMTP service (Resend, Brevo, Gmail…). With `SMTP_HOST` empty, emails are printed in the console. |
+| `ANTHROPIC_API_KEY` | Turns on the AI stylist |
+| `STYLIST_ENABLED` | `false` turns the stylist off even with a key; `true` turns it on without one, using an `ant auth login` sign-in (local development) |
+| `STYLIST_MODEL`, `STYLIST_EFFORT`, `STYLIST_LIMIT` | Model (default `claude-opus-5-5`), effort (default `low`), and messages per shopper per hour (default 30) |
+
+### Storefront and admin (`frontend/.env`, `admin/.env`)
+
+| Variable | What it is |
+|---|---|
+| `VITE_BACKEND_URL` | The API's address, e.g. `http://localhost:4004`. It is built into the app and its Content Security Policy, so changing it needs a rebuild. |
+| `VITE_LIVE_UPDATES` | `false` when the API runs somewhere that can't keep connections open (such as Vercel); the apps then check every 60 seconds |
+
+## Payments, email and the AI stylist
+
+### Payment webhooks
+
+Without webhooks, a payment is only recorded when the shopper comes back to the store after paying. Webhooks record it either way.
+
+- **Stripe:**
+  1. Go to Dashboard → Developers → Webhooks and add the endpoint `https://<your-api>/api/webhook/stripe`.
+  2. Select the events `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `checkout.session.expired` and `refund.updated`.
+  3. Put its signing secret in `STRIPE_WEBHOOK_SECRET`.
+  4. Locally, `stripe listen --forward-to localhost:4004/api/webhook/stripe` prints a secret to use instead.
+- **Razorpay:**
+  1. Go to Dashboard → Settings → Webhooks and add `https://<your-api>/api/webhook/razorpay`.
+  2. Select the events `order.paid`, `refund.processed` and `refund.failed`, and choose a secret.
+  3. Put the same secret in `RAZORPAY_WEBHOOK_SECRET`.
+
+Each webhook answers 503 until its secret is set.
+
+**Test payments:**
+- **Stripe:** card `4242 4242 4242 4242`, any future expiry date, any CVC.
+- **Razorpay:** use test-mode keys; the checkout window offers test UPI and card options.
+
+### Unpaid orders
+
+When the API runs as a normal server, every 5 minutes it:
+1. finds online orders left unpaid for 30 minutes;
+2. asks Stripe or Razorpay whether they were paid after all;
+3. removes the rest and returns their stock.
+
+On Vercel the server doesn't keep running, so set `CRON_SECRET` instead. Then have a scheduler (Vercel Cron, cron-job.org…) call `GET /api/cron/expire-orders` every 5–15 minutes, with the header `Authorization: Bearer <CRON_SECRET>`.
+
+### Email
+
+Set the `SMTP_*` variables for any SMTP provider. The store sends:
+- account emails: email confirmation and password reset;
+- order emails: placed, shipped, out for delivery, delivered, cancelled, returned, refunded.
+
+### Turning on the AI stylist
+
+The stylist stays hidden until the API can reach Claude:
+- **Locally:** sign in with the Anthropic CLI (`ant auth login`, which opens your browser) and set `STYLIST_ENABLED=true`.
+- **On a server:** create a key in the [Claude Console](https://platform.claude.com/) and set `ANTHROPIC_API_KEY`.
+
+How it works:
+- **Model:** Claude Opus 5.5 at low effort, with server-side refusal fallbacks and prompt caching. Each reply takes a few model calls (search, show, answer), and the API log prints its token count.
+- **Read-only access:** the model can only read the catalogue. Every tool input is validated, and the product cards are built from the database, not from the model's text.
+- **Limits:** each shopper (or address, for guests) can send 30 messages an hour. Only the latest 20 messages of a chat are sent, and leaving the page stops the answer being generated.
 
 ### Live updates
 
-The API serves Socket.io on the same port as the REST routes. Each app connects with its login token: a customer hears only about their own orders and notifications, the admin panel about every order and the admin inbox. The server sends small "this changed" events and the apps fetch the details through the normal API, so nothing new is exposed.
+The API serves Socket.io on the same port as the REST routes. The server only sends small "this changed" events, and the apps fetch the details through the normal API, so nothing new is exposed. This needs a server that stays running (locally, or on Render or Railway).
 
-This needs a server that stays running, such as `npm start` locally or on Render or Railway. Vercel's serverless functions can't hold the connection, so if the API runs there, set `VITE_LIVE_UPDATES=false` in both apps; they then check for news every 60 seconds instead.
+## Testing
 
-### AI stylist
+```bash
+cd Backend
+npm test        # 314 API tests against an in-memory MongoDB; Stripe, Razorpay and Cloudinary are mocked
+npm run lint
+```
 
-The stylist is off until the API can reach Claude. For local development, the quickest way is to sign in with the Anthropic CLI (`ant auth login`, which opens your browser) and set `STYLIST_ENABLED=true` in `Backend/.env`. On a server, create an API key in the [Claude Console](https://platform.claude.com/) and set `ANTHROPIC_API_KEY` instead. The "Ask our stylist" button then appears on the storefront.
+The storefront and admin have `npm run lint` and `npm run build`.
 
-- It runs Claude Opus 5.5 at low effort with server-side refusal fallbacks, and caches the instructions between steps of a reply. Each reply takes a few model calls (search, show, answer); the API console prints the token count of every reply.
-- The model can only read the catalogue: it searches products and chooses which to show. Every tool input is checked before it runs, and the cards are built from the database, not from the model's words.
-- Each shopper, or each address for guests, can send 30 messages an hour (`STYLIST_LIMIT`). Only the latest 20 messages of a chat are sent, and leaving the page stops the answer being generated.
+The **end-to-end tests** in [`e2e/`](e2e/) build both apps for production. They run them in Chromium against a test API with an in-memory database, and check that:
+- a shopper signs in, orders with cash on delivery, the admin ships the order, and the shopper's open orders page updates live;
+- too many sign-ins are refused with a clear message;
+- the API answers its health check with security headers.
 
-### Upgrading a database from v1
+Any console error or Content Security Policy violation fails a test.
 
-v1 stored sizes as a plain list (`["S", "M"]`); v2 keeps a stock count per size. Until existing products are converted they show no sizes, and the API prints a warning when it starts. Convert them once:
+```bash
+cd e2e
+npm install
+npx playwright install chromium   # once; or set E2E_CHANNEL=chrome to use your installed Chrome
+npm test
+```
+
+GitHub Actions runs everything on each push and pull request: API tests and lint, lint and build for both apps, and the end-to-end tests ([workflow](.github/workflows/ci.yml)).
+
+## Deployment
+
+The API runs on [Render](https://render.com) as a long-running server, which live updates and the stylist's streamed answers need. The storefront and admin panel are static sites on [Vercel](https://vercel.com).
+
+1. **Database:** create a MongoDB Atlas cluster and a database user, and allow access from anywhere (`0.0.0.0/0`, since Render's addresses change).
+2. **API on Render:**
+   - Choose New → Blueprint and pick this repository.
+   - [`render.yaml`](render.yaml) sets up the `Backend/` service: Singapore region, `/health` checks, `NODE_ENV=production` and a generated `JWT_SECRET`.
+   - Render then asks for the remaining values. Leave `CORS_ORIGINS` and `STORE_URL` for step 4.
+   - The Blueprint uses the `starter` plan; the free plan sleeps after 15 idle minutes.
+3. **Storefront and admin on Vercel:**
+   - Import the repository twice, with Root Directory `frontend` and then `admin`.
+   - Set `VITE_BACKEND_URL` to the Render address (`https://<service>.onrender.com`) before the first build.
+   - [`vercel.json`](frontend/vercel.json) adds the security headers and long caching for built files.
+4. **Connect them:** in Render, set `CORS_ORIGINS` to both Vercel addresses and `STORE_URL` to the storefront's.
+5. **Payments:** point the [webhooks](#payment-webhooks) at `https://<service>.onrender.com/api/webhook/stripe` and `/api/webhook/razorpay`, and set their secrets. Switch to live keys after a test order end to end.
+6. **Check:** `https://<service>.onrender.com/health` should answer `{"status":"ok","database":true}`. The Render log lists any setting still missing.
+
+**Other hosts:** use the [`Dockerfile`](Backend/Dockerfile) (`docker build -t z-collections-api Backend`) with the same variables, and set `TRUST_PROXY` to the number of proxies in front.
+
+**Several API servers:** rate-limit counts are kept in memory, which suits one server. To run several, give the limiters a shared store such as [rate-limit-redis](https://www.npmjs.com/package/rate-limit-redis), and give Socket.io the Redis adapter.
+
+## API reference
+
+All endpoints are under `/api`.
+
+- **Authentication:** customer routes need a `token` header from login; admin routes need the admin token.
+- **Responses:** they look like `{ success, message, ... }`.
+- **Rate limits:** a refused request gets HTTP 429 with `{ success: false, rateLimited: true, message }`, plus `Retry-After` and `RateLimit` headers.
+- **Health:** `GET /health` (outside `/api`) reports the server and database status.
+
+**Accounts**
+
+| Method | Path | Who | Purpose |
+|---|---|---|---|
+| POST | `/user/register`, `/user/login` | anyone | Create an account / sign in |
+| POST | `/user/admin` | anyone | Admin sign-in |
+| POST | `/user/forgot-password`, `/user/reset-password` | anyone | Email a reset link / set a new password with it |
+| POST | `/user/verify-email` | anyone | Confirm an email with the emailed link |
+| POST | `/user/resend-verification` | customer | Send the confirmation link again |
+| POST | `/user/profile`, `/user/profile/update`, `/user/change-password` | customer | Account details, name, password |
+| POST | `/user/address/add`, `/address/update`, `/address/remove`, `/address/default` | customer | Saved addresses (up to 10; the first is the default) |
+| POST | `/user/wishlist/add`, `/user/wishlist/remove` | customer | Wishlist (product ids come with the profile) |
+
+**Catalogue, cart and reviews**
+
+| Method | Path | Who | Purpose |
+|---|---|---|---|
+| GET | `/product/list` | anyone | Products: all, or searched, filtered and paged (see below) |
+| GET | `/product/filters` | anyone | Colours, sizes and price range on offer |
+| GET | `/product/together` | anyone | Products often bought with this one |
+| POST | `/product/single` | anyone | One product |
+| POST | `/product/add`, `/product/update`, `/product/remove` | admin | Add / edit (multipart, up to 4 images) / remove |
+| POST | `/cart/get`, `/cart/add`, `/cart/update` | customer | Read and change the saved cart |
+| POST | `/cart/merge` | customer | Add the pre-login cart to the saved one (within stock) |
+| GET | `/review/list` | anyone | A product's visible reviews, sorted and paged, with a rating summary |
+| POST | `/review/mine`, `/review/save`, `/review/remove` | customer | Their review of a product they bought |
+| POST | `/review/admin/list`, `/admin/hide`, `/admin/reply`, `/admin/remove` | admin | Moderate reviews |
+| GET | `/coupon/offers` | anyone | Public discount codes |
+| POST | `/coupon/apply` | customer | Check a code against the cart |
+| POST | `/coupon/list`, `/add`, `/update`, `/edit`, `/remove` | admin | Manage codes, with orders, discount given and sales per code |
+
+**Orders and payments**
+
+| Method | Path | Who | Purpose |
+|---|---|---|---|
+| POST | `/order/place` | customer | Cash-on-delivery order (this and the next two need a confirmed email) |
+| POST | `/order/stripe`, `/order/verifyStripe` | customer | Stripe checkout and confirmation |
+| POST | `/order/razorpay`, `/order/verifyRazorpay` | customer | Razorpay checkout and confirmation |
+| POST | `/order/userorders` | customer | Their orders, with what can be done with each (`canCancel`, `canReturn`, `returnBy`) |
+| POST | `/order/cancel` | customer | Cancel before shipping; paid orders are refunded |
+| POST | `/order/return` | customer | Ask to return a delivered order (within 7 days) |
+| POST | `/order/list`, `/order/status` | admin | Orders with filters and paging / move an order to its next step |
+| POST | `/order/admin-cancel` | admin | Cancel with a reason shown to the customer |
+| POST | `/order/return/decide` | admin | Approve (restock and refund) or reject a return |
+| POST | `/order/refund` | admin | Retry a failed refund, or record a cash refund |
+| POST | `/webhook/stripe`, `/webhook/razorpay` | payment provider | Signed payment and refund events |
+| GET | `/cron/expire-orders` | scheduler | Remove unpaid online orders (needs `CRON_SECRET`) |
+
+**Admin, notifications and the stylist**
+
+| Method | Path | Who | Purpose |
+|---|---|---|---|
+| POST | `/admin/stats` | admin | Dashboard figures for the last 7, 30 or 90 days |
+| POST | `/admin/attention` | admin | Badge counts: orders to send, returns and refunds waiting |
+| POST | `/notification/list`, `/unread`, `/read`, `/read-all`, `/remove` | customer | The customer's notification inbox |
+| POST | `/admin-notification/list`, `/unread`, `/read`, `/read-all`, `/remove` | admin | The shared admin inbox |
+| GET | `/stylist/status` | anyone | Whether the stylist is on |
+| POST | `/stylist/chat` | anyone (rate limited) | Send the chat so far; the answer streams back as server-sent events: `status`, `text`, `products`, then `done` or `error` |
+
+**Live updates:** connect to the API's address with Socket.io and `auth: { token }`. The server sends three events:
+- `order`: `{ orderId, removed }`;
+- `notification`: the new message;
+- `notifications:changed`: read or dismissed elsewhere.
+
+**Product list parameters** for `GET /api/product/list` (all optional):
+
+| Parameter | Example | Meaning |
+|---|---|---|
+| `q` | `q=linen shirt` | Search name, colour, material and description, best matches first; a half-typed word matches part of a name |
+| `category`, `subCategory`, `color` | `category=Men,Women` | Any of these values |
+| `size` | `size=M,L` | Has one of these sizes **in stock** |
+| `minPrice`, `maxPrice` | `minPrice=500` | Price range |
+| `bestSeller`, `inStock` | `inStock=true` | Only best sellers / only products with stock |
+| `sort` | `sort=price-asc` | `relevant`, `newest`, `price-asc` or `price-desc` |
+| `page`, `limit` | `page=2&limit=12` | One page (limit up to 48); adds `total`, `page` and `pages` to the response |
+
+Without `page` or `limit`, every matching product is returned.
+
+## Project structure
+
+```
+Backend/
+  app.js            Express app: security middleware, routes, error handling (used by the tests)
+  Server.js         Checks the settings, connects MongoDB and Cloudinary, starts the server, shuts down cleanly
+  config/           Database, Cloudinary, allowed sites (cors.js), startup checks (env.js)
+  controllers/      Route handlers
+  middleware/       Sign-in checks, validation, uploads, rate limits, errors
+  models/           Mongoose schemas
+  routes/           Route definitions
+  services/         Order actions, notifications, live updates (realtime.js), the AI stylist (stylist.js)
+  utils/            Pricing, order statuses, stock, payments, emails, Cloudinary helpers
+  validation/       zod request schemas
+  scripts/          migrate-sizes.js, and the end-to-end test API (e2e-server.js)
+  tests/            Vitest + Supertest API tests
+  Dockerfile        Container image for hosts other than Render
+frontend/src/       Storefront: pages/, Components/ (Stylist, AppStatus…), Context/ShopContext.jsx (shared state)
+admin/src/          Admin panel: pages/ (Dashboard, Orders, Returns, Products, Coupons, Reviews, Notifications), components/
+e2e/                Playwright end-to-end tests
+docs/screenshots/   Images used in this README
+render.yaml         Render Blueprint for the API
+```
+
+## Upgrading a database from v1
+
+v1 stored sizes as a plain list (`["S", "M"]`); v2 keeps a stock count per size. Products that haven't been converted show no sizes, and the API warns about them when it starts. Convert them once:
 
 ```bash
 cd Backend
@@ -113,115 +483,4 @@ npm run migrate:sizes -- --dry-run     # see what would change
 npm run migrate:sizes -- --stock=10    # convert, giving every size 10 in stock
 ```
 
-Then set the real stock for each product from the admin panel (List → Edit).
-
-Customer accounts need no conversion. Accounts made before v2 count as having a confirmed email, so existing customers aren't asked to confirm before ordering.
-
-### Payment webhooks
-
-Without webhooks, a payment is only recorded when the customer comes back to the store after paying. Set them up so it's recorded either way:
-
-- **Stripe:** Dashboard → Developers → Webhooks → add an endpoint `https://<your-api>/api/webhook/stripe` with the events `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `checkout.session.expired` and `refund.updated`. Put its signing secret in `STRIPE_WEBHOOK_SECRET`. Locally: `stripe listen --forward-to localhost:4004/api/webhook/stripe` prints a secret to use.
-- **Razorpay:** Dashboard → Settings → Webhooks → add `https://<your-api>/api/webhook/razorpay` with the events `order.paid`, `refund.processed` and `refund.failed`, and a secret of your choice. Put the same secret in `RAZORPAY_WEBHOOK_SECRET`.
-
-Each webhook answers 503 until its secret is set.
-
-### Removing unpaid orders
-
-When the API runs as a normal server (`npm start`), it checks every 5 minutes for online orders left unpaid for 30 minutes, asks Stripe or Razorpay whether they were paid after all, and removes the rest. On Vercel the server doesn't keep running, so set `CRON_SECRET` and have a scheduler (Vercel Cron, or a free one such as cron-job.org) call `GET /api/cron/expire-orders` with the header `Authorization: Bearer <CRON_SECRET>`, ideally every 5–15 minutes. Without `CRON_SECRET` that URL is switched off.
-
-### Test payments
-
-- **Stripe:** card `4242 4242 4242 4242`, any future expiry date, any CVC.
-- **Razorpay:** use test-mode keys; the checkout window offers test UPI and card options.
-
-## Tests and checks
-
-```bash
-cd Backend
-npm test          # API tests against an in-memory MongoDB; Stripe, Razorpay and Cloudinary are mocked
-npm run lint
-```
-
-The frontends have `npm run lint` and `npm run build`. GitHub Actions runs all of these on every push and pull request ([workflow](.github/workflows/ci.yml)).
-
-## API overview
-
-All endpoints are under `/api`. Customer routes need a `token` header from login; admin routes need the admin token. Responses look like `{ success, message, ... }`.
-
-| Method | Path | Who | Purpose |
-|---|---|---|---|
-| POST | `/user/register`, `/user/login` | anyone | Create account / log in |
-| POST | `/user/admin` | anyone | Admin login |
-| POST | `/user/forgot-password`, `/user/reset-password` | anyone | Email a reset link / set a new password with it |
-| POST | `/user/verify-email` | anyone | Confirm an email with the emailed link |
-| POST | `/user/resend-verification` | customer | Send the confirmation link again |
-| POST | `/user/profile`, `/user/profile/update`, `/user/change-password` | customer | Account details, change name, change password |
-| POST | `/user/address/add`, `/address/update`, `/address/remove`, `/address/default` | customer | Saved addresses (up to 10; the first is the default) |
-| POST | `/user/wishlist/add`, `/user/wishlist/remove` | customer | Wishlist (product ids come with the profile) |
-| POST | `/notification/list`, `/notification/unread`, `/notification/read`, `/notification/read-all`, `/notification/remove` | customer | Page, count, read or dismiss personal inbox notifications |
-| POST | `/admin-notification/list`, `/admin-notification/unread`, `/admin-notification/read`, `/admin-notification/read-all`, `/admin-notification/remove` | admin | Read and manage the shared admin alert inbox |
-| GET | `/product/list` | anyone | Products: all of them, or searched, filtered and paged (see below) |
-| GET | `/product/filters` | anyone | Colours, sizes and price range on offer, for the filter menus |
-| POST | `/product/single` | anyone | One product |
-| POST | `/product/add`, `/product/update`, `/product/remove` | admin | Add / edit (multipart, up to 4 images) / remove |
-| POST | `/cart/get`, `/cart/add`, `/cart/update` | customer | Read and change the saved cart |
-| POST | `/cart/merge` | customer | Add the cart from before login to the saved one (within stock) |
-| POST | `/order/place` | customer | Cash-on-delivery order (this and the two below need a confirmed email) |
-| POST | `/order/stripe`, `/order/verifyStripe` | customer | Stripe checkout and confirmation |
-| POST | `/order/razorpay`, `/order/verifyRazorpay` | customer | Razorpay checkout and confirmation |
-| POST | `/order/userorders` | customer | The customer's orders, with what can be done with each (`canCancel`, `canReturn`, `returnBy`) |
-| POST | `/order/cancel` | customer | Cancel before shipping; paid orders are refunded |
-| POST | `/order/return` | customer | Ask to return a delivered order (within 7 days) |
-| POST | `/order/list`, `/order/status` | admin | All orders, newest first / move an order to the next delivery step |
-| POST | `/order/admin-cancel` | admin | Cancel an order with a reason shown to the customer |
-| POST | `/order/return/decide` | admin | Approve (restock and refund) or reject a return |
-| POST | `/order/refund` | admin | Retry a failed refund, or record a cash refund as paid |
-| POST | `/webhook/stripe`, `/webhook/razorpay` | payment service | Signed payment and refund events |
-| GET | `/cron/expire-orders` | scheduler | Remove online orders left unpaid (needs `CRON_SECRET`) |
-| GET | `/review/list` | anyone | A product's reviews (visible ones), sorted and paged, with a rating summary |
-| POST | `/review/mine`, `/review/save`, `/review/remove` | customer | Their review of a product they bought |
-| POST | `/review/admin/list`, `/admin/hide`, `/admin/reply`, `/admin/remove` | admin | Moderate reviews: hide or show, reply as the store, delete |
-| GET | `/coupon/offers` | anyone | Public discount codes, for the cart |
-| POST | `/coupon/apply` | customer | Check a code against the cart |
-| POST | `/coupon/list`, `/add`, `/update`, `/edit`, `/remove` | admin | Manage discount codes; the list includes orders, discount given and sales per code |
-| GET | `/product/together` | anyone | Products often bought with this one |
-| POST | `/admin/stats` | admin | Dashboard figures for the last 7, 30 or 90 days |
-| POST | `/admin/attention` | admin | Counts for the menu badges: orders to send, returns and refunds waiting |
-| GET | `/stylist/status` | anyone | Whether the AI stylist is switched on |
-| POST | `/stylist/chat` | anyone (rate limited) | Send the chat so far; the answer streams back as server-sent events: `status`, `text`, `products`, then `done` or `error` |
-
-Live updates use Socket.io on the same address. Connect with `auth: { token }`; the server sends `order` (`{ orderId, removed }`), `notification` (the new message) and `notifications:changed` (read or dismissed elsewhere).
-
-`GET /api/product/list` takes these optional query parameters:
-
-| Parameter | Example | Meaning |
-|---|---|---|
-| `q` | `q=linen shirt` | Search name, colour, material and description; best matches first. A half-typed word matches part of the name. |
-| `category`, `subCategory`, `color` | `category=Men,Women` | Any of these values |
-| `size` | `size=M,L` | Has one of these sizes **in stock** |
-| `minPrice`, `maxPrice` | `minPrice=500` | Price range |
-| `bestSeller`, `inStock` | `inStock=true` | Only best sellers / only products with stock |
-| `sort` | `sort=price-asc` | `relevant`, `newest`, `price-asc` or `price-desc` |
-| `page`, `limit` | `page=2&limit=12` | One page (limit up to 48); the response adds `total`, `page` and `pages` |
-
-Without `page` or `limit` every matching product is returned, as in v1.
-
-## Project layout
-
-```
-Backend/
-  app.js            Express app (routes, middleware); used by the tests
-  Server.js         Loads .env, connects MongoDB and Cloudinary, starts the server
-  controllers/      Route handlers
-  middleware/       Auth, validation, uploads, error handling
-  models/           Mongoose schemas
-  routes/           Route definitions
-  services/         Order actions, order lists, notifications, live updates (realtime.js), the AI stylist (stylist.js)
-  utils/            Order pricing and statuses, stock, payments, emails, Cloudinary helpers
-  validation/       zod request schemas
-  scripts/          One-off maintenance (migrate-sizes.js)
-  tests/            Vitest + Supertest API tests
-frontend/src/       Storefront: pages/, Components/ (Stylist.jsx, AppStatus.jsx…), Context/ShopContext.jsx (shared state)
-admin/src/          Admin panel: pages/ (Dashboard, Orders, Returns, Products, Coupons, Reviews, Notifications), components/
-```
+Then set the real stock for each product from the admin panel (Products → Edit). Customer accounts need no conversion: accounts from before v2 count as having a confirmed email.

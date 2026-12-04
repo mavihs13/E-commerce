@@ -1,15 +1,55 @@
-import { defineConfig } from 'vite'
+import process from 'node:process'
+import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
 const DAY = 24 * 60 * 60
 
+// Content Security Policy, added to index.html in production builds (the dev server needs
+// inline scripts). It stops the browser running scripts from anywhere but the site itself,
+// which keeps an injected script from reading the login token. connect-src names the API
+// from VITE_BACKEND_URL, with its WebSocket address for live updates.
+const contentSecurityPolicy = (backendUrl, extra = {}) => {
+  const api = backendUrl ? new URL(backendUrl).origin : ''
+  const socket = api.replace(/^http/, 'ws')
+  const directives = {
+    'default-src': ["'self'"],
+    'script-src': ["'self'", ...(extra['script-src'] || [])],
+    // React and the toast library set some styles inline
+    'style-src': ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+    'font-src': ["'self'", 'https://fonts.gstatic.com'],
+    // Product photos come from Cloudinary or other https addresses; blob: is for upload previews
+    'img-src': ["'self'", 'data:', 'blob:', 'https:', api].filter(Boolean),
+    'connect-src': ["'self'", api, socket, ...(extra['connect-src'] || [])].filter(Boolean),
+    'frame-src': extra['frame-src'] || ["'none'"],
+    'worker-src': ["'self'"],
+    'manifest-src': ["'self'"],
+    'object-src': ["'none'"],
+    'base-uri': ["'self'"],
+    'form-action': ["'self'"],
+  }
+  const policy = Object.entries(directives).map(([name, values]) => `${name} ${values.join(' ')}`).join('; ')
+  return {
+    name: 'content-security-policy',
+    apply: 'build',
+    transformIndexHtml: (html) =>
+      html.replace('<head>', `<head>
+    <meta http-equiv="Content-Security-Policy" content="${policy}" />`),
+  }
+}
+
 // https://vite.dev/config/
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [
     react(),
     tailwindcss(),
+    // Razorpay's checkout loads its script, opens in a frame and reports back to its servers
+    contentSecurityPolicy(loadEnv(mode, process.cwd()).VITE_BACKEND_URL, {
+      'script-src': ['https://checkout.razorpay.com'],
+      'connect-src': ['https://*.razorpay.com'],
+      'frame-src': ['https://api.razorpay.com', 'https://checkout.razorpay.com'],
+    }),
     // Makes the store installable and lets it open without a connection.
     // Only the app itself is stored up front; product photos are kept as shoppers see them.
     // From the API only the public catalogue is kept, and only for when the network is down:
@@ -41,7 +81,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,woff2}', 'icons/*.png'],
+        globPatterns: ['**/*.{js,css,html,svg,woff2,webp}', 'icons/*.png'],
         // Any page of the store opens from the stored app when offline
         navigateFallback: '/index.html',
         cleanupOutdatedCaches: true,
@@ -93,4 +133,4 @@ export default defineConfig({
     }),
   ],
   server:{port:5173}
-})
+}))

@@ -1,28 +1,30 @@
-import React, { useEffect } from 'react'
+import React, { Suspense, lazy, useEffect } from 'react'
 import { Routes, Route, useLocation } from 'react-router-dom'
 import Home from './pages/Home'
-import Collection from './pages/Collection'
-import About from './pages/About'
-import Contact from './pages/Contact'
-import Cart from './pages/Cart'
-import Login from './pages/Login'
-import PlaceOrder from './pages/PlaceOrder'
-import Orders from './pages/Orders'
-import Product from './pages/Product'
 import Navbar from './Components/Navbar'
 import SearchBar from './Components/SearchBar'
 import Footer from './Components/Footer'
-import Verify from './pages/Verify'
-import Profile from './pages/Profile'
-import Wishlist from './pages/Wishlist'
-import ForgotPassword from './pages/ForgotPassword'
-import ResetPassword from './pages/ResetPassword'
-import VerifyEmail from './pages/VerifyEmail'
-import NotFound from './pages/NotFound'
-import Notifications from './pages/Notifications'
 import { ToastContainer } from 'react-toastify'
 import AppStatus from './Components/AppStatus'
 import Stylist from './Components/Stylist'
+
+// The home page comes with the app; the other pages load when they are first opened
+const Collection = lazy(() => import('./pages/Collection'))
+const About = lazy(() => import('./pages/About'))
+const Contact = lazy(() => import('./pages/Contact'))
+const Cart = lazy(() => import('./pages/Cart'))
+const Login = lazy(() => import('./pages/Login'))
+const PlaceOrder = lazy(() => import('./pages/PlaceOrder'))
+const Orders = lazy(() => import('./pages/Orders'))
+const Product = lazy(() => import('./pages/Product'))
+const Verify = lazy(() => import('./pages/Verify'))
+const Profile = lazy(() => import('./pages/Profile'))
+const Wishlist = lazy(() => import('./pages/Wishlist'))
+const ForgotPassword = lazy(() => import('./pages/ForgotPassword'))
+const ResetPassword = lazy(() => import('./pages/ResetPassword'))
+const VerifyEmail = lazy(() => import('./pages/VerifyEmail'))
+const NotFound = lazy(() => import('./pages/NotFound'))
+const Notifications = lazy(() => import('./pages/Notifications'))
 
 // Opening a new page starts at its top, as on a normal website
 function ScrollToTop() {
@@ -43,6 +45,8 @@ function App() {
       <SearchBar />
 
       <main className='page flex-1'>
+        {/* Keeps the page's height while the next page loads, so the footer doesn't jump up */}
+        <Suspense fallback={<div className='min-h-[60vh]' aria-busy='true' />}>
         <Routes>
           <Route path='/' element={<Home />} />
           <Route path='/collection' element={<Collection />} />
@@ -63,6 +67,7 @@ function App() {
           <Route path='/verify-email/:token' element={<VerifyEmail />} />
           <Route path='*' element={<NotFound />} />
         </Routes>
+        </Suspense>
       </main>
 
       <Footer />

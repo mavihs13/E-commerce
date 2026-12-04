@@ -39,7 +39,7 @@ function Contact() {
           </div>
         </div>
         <div className='overflow-hidden rounded-2xl bg-sand min-h-72'>
-          <img src={assets.contact_img} className='w-full h-full object-cover' alt='Our store counter' />
+          <img src={assets.contact_img} width={897} height={897} loading='lazy' className='w-full h-full object-cover' alt='Our store counter' />
         </div>
       </div>
     </div>
