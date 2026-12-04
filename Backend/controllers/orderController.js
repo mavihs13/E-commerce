@@ -3,6 +3,7 @@ import orderModel from "../models/orderModel.js";
 import userModel from "../models/userModel.js";
 import { deliveryCharge } from "../utils/orderPricing.js";
 import { releaseStock } from "../utils/stock.js";
+import { releaseCoupon } from "../utils/coupons.js";
 import { getStripe, getRazorpay, errorMessage } from "../utils/payments.js";
 import { notifyCustomer } from "../utils/orderEmails.js";
 import { notifyAdmin } from "../services/notificationService.js";
@@ -45,9 +46,9 @@ const forCustomer = (order) => {
 const placeOrder = async(req,res)=>{
 
     try {
-        const { items, address } = req.body;
+        const { items, address, couponCode } = req.body;
         const userId = req.userId;
-        const order = await createOrder({ userId, items, address, paymentMethod: "COD" })
+        const order = await createOrder({ userId, items, address, couponCode, paymentMethod: "COD" })
 
         await userModel.findByIdAndUpdate(userId,{cartData:{}})
         await notifyCustomer(order, 'placed')
@@ -72,10 +73,10 @@ const placeOrderStrip = async(req,res)=>{
 
     try {
         const stripe = getStripe()
-        const { items, address } = req.body;
+        const { items, address, couponCode } = req.body;
         const userId = req.userId;
         const { origin }= req.headers;
-        const newOrder = await createOrder({ userId, items, address, paymentMethod: "Stripe" })
+        const newOrder = await createOrder({ userId, items, address, couponCode, paymentMethod: "Stripe" })
 
         const line_items = newOrder.items.map((item)=>({
             price_data:{
@@ -99,9 +100,23 @@ const placeOrderStrip = async(req,res)=>{
         })
 
         try {
+            // Stripe takes a coupon's discount as a one-off Stripe coupon for this checkout
+            const discounts = []
+            if (newOrder.discount > 0) {
+                const stripeCoupon = await stripe.coupons.create({
+                    amount_off: Math.round(newOrder.discount * 100),
+                    currency,
+                    duration: 'once',
+                    max_redemptions: 1,
+                    name: `Code ${newOrder.couponCode}`,
+                })
+                discounts.push({ coupon: stripeCoupon.id })
+            }
+
             const session = await stripe.checkout.sessions.create({
                 success_url:`${origin}/verify?success=true&orderId=${newOrder._id}`, cancel_url:`${origin}/verify?success=false&orderId=${newOrder._id}`,
                 line_items,
+                ...(discounts.length > 0 ? { discounts } : {}),
                 mode:'payment',
                 metadata:{ orderId: String(newOrder._id) },
                 // The checkout closes when the unpaid order would be removed (Stripe's minimum is 30 minutes)
@@ -156,9 +171,9 @@ const verifyStripe = async(req,res)=>{
 const placeOrderRazorpay = async(req,res)=>{
     try {
         const razorpay = getRazorpay()
-        const { items, address } = req.body;
+        const { items, address, couponCode } = req.body;
         const userId = req.userId;
-        const newOrder = await createOrder({ userId, items, address, paymentMethod: "Razorpay" })
+        const newOrder = await createOrder({ userId, items, address, couponCode, paymentMethod: "Razorpay" })
 
         try {
             const razorpayOrder = await razorpay.orders.create({
@@ -244,9 +259,11 @@ const userOrders = async(req,res)=>{
     }
 }
 
-// Puts a cancelled order's items back in stock, refunds it if it was paid and tells the customer
+// Puts a cancelled order's items back in stock, gives back its coupon use, refunds it
+// if it was paid and tells the customer
 const finishCancellation = async (order) => {
     await releaseStock(order.items)
+    await releaseCoupon(order)
     const updated = order.payment ? await refundOrder(order) : order
     await notifyCustomer(updated, 'cancelled')
     return updated

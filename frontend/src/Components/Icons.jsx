@@ -7,6 +7,10 @@ function Icon({ className = 'w-5 h-5', children, strokeWidth = 1.7 }) {
   )
 }
 
+export const TagIcon = (props) => (
+  <Icon {...props}><path d='M3.5 12.1V4.5a1 1 0 0 1 1-1h7.6a1 1 0 0 1 .7.3l7.7 7.7a1 1 0 0 1 0 1.4l-7.6 7.6a1 1 0 0 1-1.4 0l-7.7-7.7a1 1 0 0 1-.3-.7Z' /><circle cx='8' cy='8' r='1.4' /></Icon>
+)
+
 export const SearchIcon = (props) => (
   <Icon {...props}><circle cx='11' cy='11' r='6.5' /><path d='m16 16 4.5 4.5' /></Icon>
 )

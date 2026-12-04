@@ -1,0 +1,20 @@
+import express from "express";
+import { applyCoupon, listOffers, listCoupons, addCoupon, updateCoupon, removeCoupon } from "../controllers/couponController.js";
+import authUser from "../middleware/auth.js";
+import adminAuth from "../middleware/adminAuth.js";
+import validate from "../middleware/validate.js";
+import { applyCouponSchema, addCouponSchema, updateCouponSchema, couponIdSchema } from "../validation/schemas.js";
+
+const couponRouter = express.Router();
+
+// Customers
+couponRouter.get("/offers", listOffers);
+couponRouter.post("/apply", authUser, validate(applyCouponSchema), applyCoupon);
+
+// Admin
+couponRouter.post("/list", adminAuth, listCoupons);
+couponRouter.post("/add", adminAuth, validate(addCouponSchema), addCoupon);
+couponRouter.post("/update", adminAuth, validate(updateCouponSchema), updateCoupon);
+couponRouter.post("/remove", adminAuth, validate(couponIdSchema), removeCoupon);
+
+export default couponRouter;

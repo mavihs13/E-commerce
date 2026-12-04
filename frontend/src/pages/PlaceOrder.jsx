@@ -4,6 +4,7 @@ import axios from "axios";
 import { toast } from "react-toastify";
 import Title from "../Components/Title";
 import CartTotal from "../Components/CartTotal";
+import CouponField from "../Components/CouponField";
 import { assets } from "../assets/assets";
 import { useContext } from "react";
 import { ShopContext } from "../Context/ShopContext";
@@ -26,9 +27,13 @@ function PlaceOrder() {
     currency,
     profile,
     setProfile,
+    coupon,
+    removeCoupon,
+    getDiscount,
   } = useContext(ShopContext);
 
-  const [method, setMethod] = useState("cod");
+  // UPI is what most shoppers in India pay with, so it's picked to start with
+  const [method, setMethod] = useState("razorpay");
   // Stops a double click from placing the order twice
   const [placing, setPlacing] = useState(false);
   // The new address typed into the form
@@ -65,6 +70,13 @@ function PlaceOrder() {
       document.body.appendChild(script);
     });
 
+  // After an order goes through: empty the cart, forget the code and keep a new address
+  const orderDone = async () => {
+    setCartItems({});
+    removeCoupon();
+    await rememberAddress();
+  };
+
   // Without a payment id and signature, the backend checks whether the order got paid and removes it if not
   const verifyRazorpay = async (payload) => {
     try {
@@ -74,8 +86,7 @@ function PlaceOrder() {
         { headers: { token } },
       );
       if (data.success) {
-        setCartItems({});
-        await rememberAddress();
+        await orderDone();
         navigate("/orders");
       } else {
         toast.error(data.message);
@@ -99,6 +110,17 @@ function PlaceOrder() {
         email: formData.email,
         contact: formData.phone,
       },
+      // Open on UPI, with cards, net banking and wallets listed under it
+      config: {
+        display: {
+          blocks: {
+            upi: { name: "Pay with UPI", instruments: [{ method: "upi" }] },
+          },
+          sequence: ["block.upi"],
+          preferences: { show_default_blocks: true },
+        },
+      },
+      theme: { color: "#1f1b17" },
       handler: (response) => verifyRazorpay({ orderId, ...response }),
       modal: {
         ondismiss: () => verifyRazorpay({ orderId }),
@@ -133,10 +155,14 @@ function PlaceOrder() {
           }
         }
       }
+      const discount = getDiscount();
+      const total = getCartAmount() - discount + delivery_fee;
       let orderData = {
         address: formData,
         items: orderItems,
-        amount: getCartAmount() + delivery_fee,
+        amount: total,
+        // A code is only sent while the cart meets its minimum; the server checks it again
+        ...(discount > 0 ? { couponCode: coupon.code } : {}),
       };
 
       switch (method) {
@@ -153,8 +179,7 @@ function PlaceOrder() {
           );
 
           if (response.data.success) {
-            setCartItems({});
-            await rememberAddress();
+            await orderDone();
             navigate("/orders");
           } else {
             toast.error(response.data.message);
@@ -163,15 +188,14 @@ function PlaceOrder() {
           break;
         }
         case "stripe": {
-          const totalAmount = getCartAmount() + delivery_fee;
-
-          if (totalAmount < 50) {
+          if (total < 50) {
             toast.error("Minimum online payment amount is ₹50");
             return;
           }
           const responseStripe = await axios.post(backendUrl + "/api/order/stripe", orderData, { headers: { token } });
           if (responseStripe.data.success) {
             const { session_url } = responseStripe.data;
+            removeCoupon();
             await rememberAddress();
             window.location.replace(session_url);
           } else {
@@ -230,7 +254,7 @@ function PlaceOrder() {
   }
 
   const paymentMethods = [
-    ["razorpay", "UPI, cards and wallets", "Google Pay, PhonePe, Paytm, cards and net banking", <img className="h-5" src={assets.razorpay_logo} alt="Razorpay" />],
+    ["razorpay", "UPI", "Google Pay, PhonePe, Paytm or any UPI app. Cards, net banking and wallets work here too.", <img className="h-5" src={assets.razorpay_logo} alt="Razorpay" />, "Recommended"],
     ["stripe", "Credit or debit card", "Visa, Mastercard and American Express", <img className="h-5" src={assets.stripe_logo} alt="Stripe" />],
     ["cod", "Cash on delivery", "Pay in cash when your order arrives", null],
   ];
@@ -308,7 +332,7 @@ function PlaceOrder() {
               Payment
             </h2>
             <div className="flex flex-col gap-2.5" role="radiogroup" aria-label="Payment method">
-              {paymentMethods.map(([value, title, hint, logo]) => (
+              {paymentMethods.map(([value, title, hint, logo, badge]) => (
                 <button
                   type="button"
                   key={value}
@@ -319,7 +343,10 @@ function PlaceOrder() {
                 >
                   {radioDot(method === value)}
                   <span className="flex-1">
-                    <span className="block font-semibold">{title}</span>
+                    <span className="flex flex-wrap items-center gap-2 font-semibold">
+                      {title}
+                      {badge && <span className="rounded-full bg-accent-soft text-accent px-2 py-0.5 text-[11px] font-semibold">{badge}</span>}
+                    </span>
                     <span className="block text-muted mt-0.5">{hint}</span>
                   </span>
                   {logo && <span className="hidden sm:flex items-center">{logo}</span>}
@@ -348,6 +375,7 @@ function PlaceOrder() {
             ))}
           </ul>
 
+          <div className="mb-6"><CouponField /></div>
           <CartTotal />
 
           <VerifyEmailNotice className="mt-6" />
@@ -356,7 +384,7 @@ function PlaceOrder() {
             disabled={placing || profile?.emailVerified === false}
             className="btn btn-primary w-full mt-6 py-3.5"
           >
-            {placing ? "Placing order…" : method === "cod" ? "Place order" : "Place order and pay"}
+            {placing ? "Placing order…" : method === "cod" ? "Place order" : method === "razorpay" ? "Place order and pay by UPI" : "Place order and pay"}
           </button>
           <p className="mt-3 text-xs text-muted text-center">
             {method === "cod" ? "You pay when the order arrives." : "You'll finish paying in a secure window."}

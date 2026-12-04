@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { ShopContext } from '../Context/ShopContext'
 import Title from '../Components/Title'
 import CartTotal from '../Components/CartTotal'
+import CouponField from '../Components/CouponField'
 import EmptyState from '../Components/EmptyState'
 import { TrashIcon, ShieldIcon, ReturnIcon } from '../Components/Icons'
 import { formatMoney } from '../utils/product'
@@ -96,6 +97,7 @@ const Cart = () => {
 
         <aside className='card p-6 lg:sticky lg:top-24'>
           <h2 className='font-display text-xl mb-5'>Order summary</h2>
+          <div className='mb-6'><CouponField /></div>
           <CartTotal />
           <button
             onClick={() => navigate('/placeorder')}

@@ -17,6 +17,7 @@ const SORTS = [
   ['newest', 'Newest'],
   ['price-asc', 'Price: low to high'],
   ['price-desc', 'Price: high to low'],
+  ['rating', 'Top rated'],
 ]
 
 // Adds the value if it's missing, removes it if it's there
@@ -263,7 +264,7 @@ function CollectionView({ initial }) {
             <ProductGrid columns='md:grid-cols-3 xl:grid-cols-4' className={`transition-opacity ${loading && result.products.length ? 'opacity-50' : ''}`}>
               {loading && result.products.length === 0 && <ProductSkeletons count={8} />}
               {result.products.map((item) => (
-                <ProductItem key={item._id} name={item.name} id={item._id} price={item.price} image={item.image} soldOut={isSoldOut(item)} />
+                <ProductItem key={item._id} name={item.name} id={item._id} price={item.price} image={item.image} rating={item.ratingAvg} reviews={item.ratingCount} soldOut={isSoldOut(item)} />
               ))}
             </ProductGrid>
           )}

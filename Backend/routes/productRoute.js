@@ -1,5 +1,5 @@
 import express from 'express';
-import { listProducts,addProduct,updateProduct,removeProduct,singleproduct,productFilters } from '../controllers/productController.js';
+import { listProducts,addProduct,updateProduct,removeProduct,singleproduct,productFilters,boughtTogether } from '../controllers/productController.js';
 import { productImages } from '../middleware/multer.js';
 import adminAuth from '../middleware/adminAuth.js';
 import validate from '../middleware/validate.js';
@@ -9,6 +9,7 @@ import {
     removeProductSchema,
     singleProductSchema,
     listProductsQuerySchema,
+    productIdSchema,
 } from '../validation/schemas.js';
 
 const productRouter = express.Router();
@@ -19,5 +20,6 @@ productRouter.post('/remove',adminAuth,validate(removeProductSchema),removeProdu
 productRouter.post('/single',validate(singleProductSchema),singleproduct)
 productRouter.get('/list',validate(listProductsQuerySchema,'query'),listProducts)
 productRouter.get('/filters',productFilters)
+productRouter.get('/together',validate(productIdSchema,'query'),boughtTogether)
 
 export default productRouter;

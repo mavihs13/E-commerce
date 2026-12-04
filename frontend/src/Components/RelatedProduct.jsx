@@ -19,7 +19,7 @@ const RelatedProduct = ({ productId, category, subCategory }) => {
       <Title title='You may also like' className='mb-8' />
       <ProductGrid>
         {relatedProducts.map((item) => (
-          <ProductItem key={item._id} id={item._id} name={item.name} price={item.price} image={item.image} soldOut={isSoldOut(item)} />
+          <ProductItem key={item._id} id={item._id} name={item.name} price={item.price} image={item.image} rating={item.ratingAvg} reviews={item.ratingCount} soldOut={isSoldOut(item)} />
         ))}
       </ProductGrid>
     </section>

@@ -95,6 +95,11 @@ function OrderRow({ order, call }) {
           <p className="font-semibold">#{orderNumber(order)}</p>
           <p className="text-muted">{when(order.date)}</p>
           <PaymentPill order={order} />
+          {order.couponCode && (
+            <span className="pill bg-accent-soft text-accent" title={`${money(order.discount)} off with code ${order.couponCode}`}>
+              {order.couponCode} −{money(order.discount)}
+            </span>
+          )}
         </div>
         <p className="text-muted">
           {order.items.length} item{order.items.length === 1 ? "" : "s"} · {method} ·{" "}

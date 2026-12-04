@@ -1,13 +1,21 @@
 import React from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
+<<<<<<< HEAD
 import { BellIcon, LogoutIcon, OrdersIcon, PlusIcon, ProductsIcon, Wordmark } from './Icons'
 import { useAdminNotifications } from '../context/useAdminNotifications'
+=======
+import { LogoutIcon, OrdersIcon, PlusIcon, ProductsIcon, TagIcon, Wordmark } from './Icons'
+>>>>>>> 33cc07db3b53141afa246d5b8cf246d95dae66ff
 
 const LINKS = [
   ['/orders', 'Orders', OrdersIcon],
   ['/list', 'Products', ProductsIcon],
   ['/add', 'Add product', PlusIcon],
+<<<<<<< HEAD
   ['/notifications', 'Notifications', BellIcon],
+=======
+  ['/coupons', 'Coupons', TagIcon],
+>>>>>>> 33cc07db3b53141afa246d5b8cf246d95dae66ff
 ]
 
 // A sidebar on wide screens, and a top bar with tabs on phones and tablets
@@ -32,7 +40,7 @@ const Sidebar = ({ setToken }) => {
         </button>
       </div>
 
-      <nav aria-label='Admin sections' className='grid grid-cols-3 gap-1 px-3 pb-3 sm:flex sm:px-5 lg:flex-col lg:px-4 lg:pb-0 lg:flex-1'>
+      <nav aria-label='Admin sections' className='grid grid-cols-4 gap-1 px-3 pb-3 sm:flex sm:px-5 lg:flex-col lg:px-4 lg:pb-0 lg:flex-1'>
         {LINKS.map(([to, label, LinkIcon]) => (
           <NavLink key={to} to={to} className={linkClass(to)}>
             <LinkIcon className='w-5 h-5 shrink-0' />

@@ -2,12 +2,23 @@ import React, {useCallback, useEffect, useState} from 'react'
 import axios from 'axios'
 import { toast } from 'react-toastify';
 import { useNavigate } from 'react-router-dom';
+import { couponDiscount } from '../utils/coupons';
 
 
 
 const ShopContext = React.createContext()
 
 const GUEST_CART = 'guestCart'
+// The discount code applied in the cart, kept for this browser tab
+const COUPON = 'coupon'
+
+const readCoupon = ()=>{
+    try {
+        return JSON.parse(sessionStorage.getItem(COUPON))
+    } catch {
+        return null
+    }
+}
 
 const readGuestCart = ()=>{
     try {
@@ -38,8 +49,13 @@ const ShopContextProvider = (props)=>{
     const [token,setToken] = useState(()=> localStorage.getItem('token') || '')
     // Name, email, saved addresses and wishlist of the logged-in customer (null until loaded)
     const [profile,setProfile] = useState(null)
+<<<<<<< HEAD
     const [notifications, setNotifications] = useState([])
     const [unreadCount, setUnreadCount] = useState(0)
+=======
+    // The discount code applied to the cart: { code, description, type, value, minOrder, maxDiscount }
+    const [coupon,setCoupon] = useState(readCoupon)
+>>>>>>> 33cc07db3b53141afa246d5b8cf246d95dae66ff
 
 
     const navigate = useNavigate();
@@ -139,6 +155,36 @@ const ShopContextProvider = (props)=>{
             }
         }
         return totalAmount;
+    }
+
+    // The cart as the server wants it: product id, size and quantity
+    const getOrderItems = ()=> Object.entries(cartItems).flatMap(([_id, sizes])=>
+        Object.entries(sizes)
+            .filter(([, quantity])=>quantity > 0)
+            .map(([size, quantity])=>({ _id, size, quantity })))
+
+    // Checks a code against the cart on the server. Answers { success, message }.
+    const applyCoupon = async(code)=>{
+        try {
+            const { data } = await axios.post(backendUrl+'/api/coupon/apply',{ code, items: getOrderItems() },{headers:{token}})
+            if(data.success){
+                setCoupon(data.coupon)
+                toast.success(data.message)
+            }
+            return data
+        } catch (error) {
+            return { success: false, message: error.message }
+        }
+    }
+
+    const removeCoupon = ()=> setCoupon(null)
+
+    // What the applied code takes off the cart right now; 0 if the cart is under its minimum
+    const getDiscount = ()=> couponDiscount(coupon, getCartAmount())
+
+    // Changes some fields of a product in the list, e.g. its rating after a review
+    const updateProduct = (productId, changes)=>{
+        setProducts((list)=>list.map((item)=>item._id === productId ? { ...item, ...changes } : item))
     }
 
     const getProductsData = async () => {
@@ -266,8 +312,12 @@ const ShopContextProvider = (props)=>{
         setToken('')
         setCartItems({})
         setProfile(null)
+<<<<<<< HEAD
         setNotifications([])
         setUnreadCount(0)
+=======
+        setCoupon(null)
+>>>>>>> 33cc07db3b53141afa246d5b8cf246d95dae66ff
     }
 
     const logout = ()=>{
@@ -348,6 +398,14 @@ const ShopContextProvider = (props)=>{
         }
     },[token])
 
+    useEffect(()=>{
+        if(coupon){
+            sessionStorage.setItem(COUPON, JSON.stringify(coupon))
+        } else {
+            sessionStorage.removeItem(COUPON)
+        }
+    },[coupon])
+
     // Keep a logged-out shopper's cart in the browser
     useEffect(()=>{
         if(!token){
@@ -374,7 +432,12 @@ const ShopContextProvider = (props)=>{
         token,login,logout,
         profile,setProfile,loadProfile,
         wishlist,toggleWishlist,
+<<<<<<< HEAD
         notifications,unreadCount,loadNotifications,markNotificationRead,markAllNotificationsRead,removeNotification,
+=======
+        getOrderItems,updateProduct,
+        coupon,applyCoupon,removeCoupon,getDiscount,
+>>>>>>> 33cc07db3b53141afa246d5b8cf246d95dae66ff
     }
     return (
         <ShopContext.Provider value={value}>

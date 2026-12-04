@@ -26,6 +26,10 @@ const productSchema = new mongoose.Schema({
     fit: { type: String, trim: true },
     occasion: { type: String, trim: true },
     care: { type: String, trim: true },
+
+    // From customers' reviews, kept up to date when a review is saved or removed
+    ratingAvg: { type: Number, default: 0 },
+    ratingCount: { type: Number, default: 0 },
 })
 
 // Lets the store search by whole words, best matches first (name counts most)
