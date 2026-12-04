@@ -1,15 +1,40 @@
-//import { currency } from "../../admin/src/App.jsx";
+import crypto from 'crypto'
 import orderModel from "../models/orderModel.js";
 import userModel from "../models/userModel.js";
+import { buildOrderItems, deliveryCharge } from "../utils/orderPricing.js";
 import Stripe from 'stripe'
+import Razorpay from 'razorpay'
 
 //global variable
 const currency = 'inr'
-const deliveryCharge = 10
 
 
 // Gatway initialize
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY)
+
+// Razorpay is created on first use, so the server still starts when its keys aren't set
+let razorpayInstance = null
+const getRazorpay = () => {
+    if (!process.env.RAZORPAY_KEY_ID || !process.env.RAZORPAY_KEY_SECRET) {
+        throw new Error('Razorpay is not configured on the server')
+    }
+    if (!razorpayInstance) {
+        razorpayInstance = new Razorpay({
+            key_id: process.env.RAZORPAY_KEY_ID,
+            key_secret: process.env.RAZORPAY_KEY_SECRET
+        })
+    }
+    return razorpayInstance
+}
+
+// The Razorpay SDK rejects with plain objects rather than Error instances
+const errorMessage = (error) => error?.message || error?.error?.description || 'Something went wrong'
+
+const markPaid = async (order, userId) => {
+    order.payment = true
+    await order.save()
+    await userModel.findByIdAndUpdate(userId, { cartData: {} })
+}
 
 
 // Placing Order using COD method
@@ -17,10 +42,12 @@ const stripe = new Stripe(process.env.STRIPE_SECRET_KEY)
 const placeOrder = async(req,res)=>{
 
     try {
-        const { userId, items, amount , address}=req.body;
+        const { userId, items, address }=req.body;
+        const { items: orderItems, amount } = await buildOrderItems(items)
+
         const orderData = {
             userId,
-            items,
+            items: orderItems,
             amount,
             address,
             paymentMethod:"COD",
@@ -48,12 +75,13 @@ const placeOrder = async(req,res)=>{
 const placeOrderStrip = async(req,res)=>{
 
     try {
-        const {userId,items,amount,address} = req.body
-        const { origin}= req.headers;
+        const { userId, items, address } = req.body
+        const { origin }= req.headers;
+        const { items: orderItems, amount } = await buildOrderItems(items)
 
         const orderData = {
             userId,
-            items,
+            items: orderItems,
             amount,
             address,
             paymentMethod:"Stripe",
@@ -64,7 +92,7 @@ const placeOrderStrip = async(req,res)=>{
         const newOrder = new orderModel(orderData)
         await newOrder.save();
 
-        const line_items = items.map((item)=>({
+        const line_items = orderItems.map((item)=>({
             price_data:{
                 currency:currency,
                 product_data:{
@@ -85,13 +113,22 @@ const placeOrderStrip = async(req,res)=>{
             quantity:1
         })
 
-        const session = await stripe.checkout.sessions.create({
-            success_url:`${origin}/verify?success=true&orderId=${newOrder._id}`, cancel_url:`${origin}/verify?success=false&orderId=${newOrder._id}`,
-            line_items,
-            mode:'payment'
-        })
+        try {
+            const session = await stripe.checkout.sessions.create({
+                success_url:`${origin}/verify?success=true&orderId=${newOrder._id}`, cancel_url:`${origin}/verify?success=false&orderId=${newOrder._id}`,
+                line_items,
+                mode:'payment',
+                metadata:{ orderId: String(newOrder._id) }
+            })
 
-        res.json({success:true,session_url:session.url})
+            newOrder.stripeSessionId = session.id
+            await newOrder.save()
+
+            res.json({success:true,session_url:session.url})
+        } catch (error) {
+            await orderModel.findByIdAndDelete(newOrder._id)
+            throw error
+        }
 
     } catch (error) {
         console.log(error)
@@ -101,18 +138,35 @@ const placeOrderStrip = async(req,res)=>{
 }
 
 // Verify stripe payment
+// The success flag in the URL is ignored: Stripe is asked whether the session was actually paid.
 const verifyStripe = async(req,res)=>{
-    const {orderId,success,userId} = req.body
+    const { orderId, userId } = req.body
 
     try {
-        if(success==="true"){
-            await orderModel.findByIdAndUpdate(orderId,{payment:true});
-            await userModel.findByIdAndUpdate(userId,{cartData:{}})
-            res.json({success:true,});
-        }else{
-            await orderModel.findByIdAndDelete(orderId)
-            res.json({success:false})
+        const order = await orderModel.findOne({ _id: orderId, userId })
+        if (!order) {
+            return res.json({ success: false, message: 'Order not found' })
         }
+        if (order.payment) {
+            return res.json({ success: true })
+        }
+        if (!order.stripeSessionId) {
+            return res.json({ success: false, message: 'No Stripe payment found for this order' })
+        }
+
+        const session = await stripe.checkout.sessions.retrieve(order.stripeSessionId)
+
+        if (session.payment_status === 'paid') {
+            await markPaid(order, userId)
+            return res.json({ success: true })
+        }
+
+        // Not paid: close the session so it can't be paid after its order is gone
+        if (session.status === 'open') {
+            await stripe.checkout.sessions.expire(session.id)
+        }
+        await orderModel.findByIdAndDelete(order._id)
+        res.json({ success: false, message: 'Payment was not completed' })
     } catch (error) {
         console.log(error)
         res.json({success:false,message:error.message})
@@ -122,7 +176,93 @@ const verifyStripe = async(req,res)=>{
 // placing order using razorpay
 
 const placeOrderRazorpay = async(req,res)=>{
+    try {
+        const razorpay = getRazorpay()
+        const { userId, items, address } = req.body
+        const { items: orderItems, amount } = await buildOrderItems(items)
 
+        const newOrder = new orderModel({
+            userId,
+            items: orderItems,
+            amount,
+            address,
+            paymentMethod: "Razorpay",
+            payment: false,
+            date: Date.now()
+        })
+        await newOrder.save()
+
+        try {
+            const razorpayOrder = await razorpay.orders.create({
+                amount: Math.round(amount * 100),
+                currency: currency.toUpperCase(),
+                receipt: String(newOrder._id)
+            })
+
+            newOrder.razorpayOrderId = razorpayOrder.id
+            await newOrder.save()
+
+            res.json({
+                success: true,
+                orderId: newOrder._id,
+                order: razorpayOrder,
+                keyId: process.env.RAZORPAY_KEY_ID
+            })
+        } catch (error) {
+            await orderModel.findByIdAndDelete(newOrder._id)
+            throw error
+        }
+    } catch (error) {
+        console.log(error)
+        res.json({ success: false, message: errorMessage(error) })
+    }
+}
+
+// Verify razorpay payment
+// With a payment id and signature, the signature is checked against our key secret.
+// Without them the customer closed the payment window: Razorpay is asked whether the
+// order got paid anyway, and if not, the unpaid order is removed.
+const verifyRazorpay = async(req,res)=>{
+    try {
+        const { userId, orderId, razorpay_payment_id, razorpay_signature } = req.body
+
+        const order = await orderModel.findOne({ _id: orderId, userId })
+        if (!order || !order.razorpayOrderId) {
+            return res.json({ success: false, message: 'Order not found' })
+        }
+        if (order.payment) {
+            return res.json({ success: true })
+        }
+
+        if (!razorpay_payment_id || !razorpay_signature) {
+            const razorpayOrder = await getRazorpay().orders.fetch(order.razorpayOrderId)
+            if (razorpayOrder.status === 'paid') {
+                await markPaid(order, userId)
+                return res.json({ success: true })
+            }
+            await orderModel.findByIdAndDelete(order._id)
+            return res.json({ success: false, message: 'Payment cancelled' })
+        }
+
+        getRazorpay() // throws if the key secret isn't configured
+        const expected = crypto
+            .createHmac('sha256', process.env.RAZORPAY_KEY_SECRET)
+            .update(`${order.razorpayOrderId}|${razorpay_payment_id}`)
+            .digest('hex')
+        const expectedBuffer = Buffer.from(expected)
+        const receivedBuffer = Buffer.from(String(razorpay_signature))
+        const valid = expectedBuffer.length === receivedBuffer.length && crypto.timingSafeEqual(expectedBuffer, receivedBuffer)
+
+        if (!valid) {
+            return res.json({ success: false, message: 'Payment verification failed' })
+        }
+
+        await markPaid(order, userId)
+        res.json({ success: true })
+    } catch (error) {
+        console.log(error)
+        res.json({ success: false, message: errorMessage(error) })
+    }
 }
 
 //All orders data for admin panel
@@ -157,7 +297,7 @@ const userOrders = async(req,res)=>{
 
 const updateStatus = async(req,res)=>{
     try {
-        
+
         const{orderId, status} = req.body
 
         await orderModel.findByIdAndUpdate(orderId,{status})
@@ -171,4 +311,4 @@ const updateStatus = async(req,res)=>{
     }
 }
 
-export {placeOrder , placeOrderStrip , placeOrderRazorpay , allOrders , userOrders , updateStatus, verifyStripe}
+export {placeOrder , placeOrderStrip , placeOrderRazorpay , allOrders , userOrders , updateStatus, verifyStripe, verifyRazorpay}

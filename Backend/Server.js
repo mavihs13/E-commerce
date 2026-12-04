@@ -37,7 +37,7 @@ app.get('/', (req,res)=>{
 })
 
 connectDB().then(()=>{
-    app.listen(4004,()=>{
+    app.listen(port,()=>{
         console.log(`Server is running at port ${port}`);
     })
 })

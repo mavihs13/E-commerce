@@ -7,9 +7,10 @@ import List from './pages/List'
 import Orders from './pages/Orders'
 import Login from './components/Login'
 import { ToastContainer } from 'react-toastify';
+import axios from 'axios'
 
 export const backendUrl = import.meta.env.VITE_BACKEND_URL
-export const currency = '$'
+export const currency = '₹'
 
 
 const App = () => {
@@ -18,6 +19,17 @@ const App = () => {
   useEffect(()=>{
     localStorage.setItem('token',token)
   },[token])
+
+  // The backend flags auth failures (such as an expired login), so go back to the login screen
+  useEffect(()=>{
+    const interceptor = axios.interceptors.response.use((response)=>{
+      if(response.data?.authFailed){
+        setToken('')
+      }
+      return response
+    })
+    return ()=>axios.interceptors.response.eject(interceptor)
+  },[])
 
 
 

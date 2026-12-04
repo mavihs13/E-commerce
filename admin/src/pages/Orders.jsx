@@ -34,10 +34,12 @@ const Orders = ({ token }) => {
       const response = await axios.post(backendUrl + '/api/order/status',{orderId,status:event.target.value}, {headers:{token}})
       if(response.data.success){
         await fetchAllOrders()
+      }else{
+        toast.error(response.data.message)
       }
     } catch (error) {
       console.log(error)
-      toast.error(response.data.message)
+      toast.error(error.message)
     }
   }
 
@@ -57,21 +59,12 @@ const Orders = ({ token }) => {
             <img className="w-12" src={assets.parcel_icon} />
             <div>
               <div>
-                {order.items.map((item, index) => {
-                  if (index === order.items.length - 1) {
-                    return 
-                      <p className="py-0.5" key={index}>
-                        {item.name} x {item.quentity} <span>{item.size}</span>
-                      </p>
-                    
-                  } else {
-                    return 
-                      <p className="py-0.5" key={index}>
-                        {item.name} x {item.quentity} <span>{item.size}</span> ,
-                      </p>
-                    
-                  }
-                })}
+                {order.items.map((item, index) => (
+                  <p className="py-0.5" key={index}>
+                    {item.name} x {item.quantity} <span>{item.size}</span>
+                    {index < order.items.length - 1 ? " ," : ""}
+                  </p>
+                ))}
               </div>
               <p className="mt-3 mb-2 font-medium">{order.address.firstName + " " + order.address.lastName}</p>
               <div>

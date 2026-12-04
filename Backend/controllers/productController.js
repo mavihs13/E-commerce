@@ -1,6 +1,7 @@
 import {v2 as cloudinary} from "cloudinary";
 import productModel from "../models/productModel.js";
-import { json } from "express";
+import orderModel from "../models/orderModel.js";
+import { getPublicIdFromUrl } from "../utils/cloudinaryImage.js";
 
 
 // function for add product
@@ -15,7 +16,7 @@ const addProduct = async(req,res)=>{
 
 
         //only shows define image , and also help to store in cloudinary
-        const images = [image1,image2,image3].filter((item)=>item !==undefined)
+        const images = [image1,image2,image3,image4].filter((item)=>item !==undefined)
 
         //store in cloudinary
         const imagesUrl = await Promise.all(
@@ -74,7 +75,26 @@ const listProducts = async(req,res)=>{
  const removeProduct = async(req,res)=>{
 
     try {
-        await productModel.findByIdAndDelete(req.body.id)
+        const product = await productModel.findByIdAndDelete(req.body.id)
+        if (!product) {
+            return res.json({success:false,message:"product not found"})
+        }
+
+        // Past orders link to the product's images, so they're only deleted when no order uses them.
+        // Older orders store the product id as a string, newer ones as an ObjectId.
+        const usedInOrders = await orderModel.exists({'items._id':{$in:[product._id,String(product._id)]}})
+        if (!usedInOrders) {
+            const results = await Promise.allSettled(
+                product.image
+                    .map(getPublicIdFromUrl)
+                    .filter(Boolean)
+                    .map((publicId)=>cloudinary.uploader.destroy(publicId))
+            )
+            results
+                .filter((result)=>result.status === 'rejected')
+                .forEach((result)=>console.log("Cloudinary image delete failed:", result.reason))
+        }
+
         res.json({success:true,message:"product removed successfully"})
     } catch (error) {
         console.log(error);
