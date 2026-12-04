@@ -19,6 +19,8 @@ const ShopContextProvider = (props)=>{
     const [cartItems, setCartItems] = useState({})
 
     const [products,setProducts] = useState([])
+    // False until the first product list arrives, so pages can show placeholders
+    const [productsLoaded,setProductsLoaded] = useState(false)
 
     const [token,setToken] = useState('')
 
@@ -138,6 +140,8 @@ const ShopContextProvider = (props)=>{
     } catch (error) {
         console.log(error);
         toast.error(error.message);
+    } finally {
+        setProductsLoaded(true);
     }
 };
     const getUserCart = async(token)=>{
@@ -183,6 +187,7 @@ const ShopContextProvider = (props)=>{
 
     const value= {
         products,
+        productsLoaded,
         currency,
         delivery_fee,
         search,

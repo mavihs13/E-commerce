@@ -5,7 +5,8 @@ import { toast } from 'react-toastify'
 import { ShopContext } from '../Context/ShopContext'
 import { assets } from '../assets/assets'
 import Title from '../Components/Title'
-import ProductItem from '../Components/ProductItem'
+import ProductItem, { ProductSkeletons } from '../Components/ProductItem'
+import { isSoldOut } from '../utils/product'
 
 const PAGE_SIZE = 12
 const CATEGORIES = ['Men', 'Women', 'Kids']
@@ -13,6 +14,16 @@ const TYPES = ['Topwear', 'Bottomwear', 'Winterwear']
 
 // Adds the value if it's missing, removes it if it's there
 const toggled = (list, value) => list.includes(value) ? list.filter(item => item !== value) : [...list, value]
+
+// Page numbers to show: the first, the last, and those next to the current page,
+// with '…' where numbers are skipped. e.g. 1 … 4 5 6 … 12
+const pageNumbers = (current, total) => {
+  const shown = [...new Set([1, current - 1, current, current + 1, total])]
+    .filter(number => number >= 1 && number <= total)
+    .sort((a, b) => a - b)
+  return shown.flatMap((number, index) =>
+    index > 0 && number - shown[index - 1] > 1 ? ['…', number] : [number])
+}
 
 function FilterGroup({ title, options, selected, onToggle, visible }) {
   if (options.length === 0) return null
@@ -109,6 +120,21 @@ function Collection() {
     return () => { current = false }
   }, [backendUrl, query, category, subCategory, sizes, colors, sortType, page])
 
+  // Every chosen filter, so each can be removed with one click
+  const chips = [
+    ...category.map(value => [value, () => updateFilter(setCategory)(value)]),
+    ...subCategory.map(value => [value, () => updateFilter(setSubCategory)(value)]),
+    ...sizes.map(value => [`Size ${value}`, () => updateFilter(setSizes)(value)]),
+    ...colors.map(value => [value, () => updateFilter(setColors)(value)]),
+  ]
+  const clearFilters = () => {
+    setCategory([])
+    setSubCategory([])
+    setSizes([])
+    setColors([])
+    setPage(1)
+  }
+
   const goToPage = (number) => {
     setPage(number)
     window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -143,13 +169,14 @@ function Collection() {
 
       <div className='flex-1'>
 
-        <div className='flex justify-between text-base sm:text-2xl mb-4'>
+        <div className='flex flex-wrap gap-3 justify-between items-start text-base sm:text-2xl mb-4'>
           <Title text1={'ALL'} text2={'COLLECTION'} />
 
           <select
             value={sortType}
             onChange={(e) => { setSortType(e.target.value); setPage(1) }}
-            className='border border-gray-300 text-sm px-2'
+            className='border border-gray-300 text-sm px-2 py-2 max-w-full'
+            aria-label='Sort products'
           >
             <option value="relevant">Sort by: Relevant</option>
             <option value="newest">Sort by: Newest</option>
@@ -158,14 +185,36 @@ function Collection() {
           </select>
         </div>
 
-        <p className='text-sm text-gray-500 mb-4'>
-          {loading ? 'Loading…' : `${result.total} product${result.total === 1 ? '' : 's'}`}
-        </p>
+        <div className='flex flex-wrap items-center gap-2 mb-4 text-sm'>
+          <p className='text-gray-500 mr-2'>
+            {loading ? 'Loading…' : `${result.total} product${result.total === 1 ? '' : 's'}`}
+            {query && !loading && <> for “{query}”</>}
+          </p>
+          {chips.map(([label, remove]) => (
+            <button
+              key={label}
+              onClick={remove}
+              className='flex items-center gap-1 border border-gray-300 rounded-full px-3 py-0.5 text-xs cursor-pointer hover:border-black'
+              aria-label={`Remove filter ${label}`}
+            >
+              {label} <span aria-hidden='true'>×</span>
+            </button>
+          ))}
+          {chips.length > 1 && (
+            <button onClick={clearFilters} className='text-xs underline cursor-pointer'>Clear all</button>
+          )}
+        </div>
 
         {!loading && result.products.length === 0 ? (
-          <p className='text-gray-500 py-20 text-center'>No products match. Try removing a filter.</p>
+          <div className='text-gray-500 py-20 text-center'>
+            <p className='mb-4'>No products match{query ? ` “${query}”` : ''}.</p>
+            {chips.length > 0 && (
+              <button onClick={clearFilters} className='border border-black text-black px-6 py-2 text-sm cursor-pointer'>CLEAR FILTERS</button>
+            )}
+          </div>
         ) : (
-          <div className={`grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 gap-y-6 ${loading ? 'opacity-50' : ''}`}>
+          <div className={`grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 gap-y-6 transition-opacity ${loading && result.products.length ? 'opacity-50' : ''}`}>
+            {loading && result.products.length === 0 && <ProductSkeletons count={8} />}
             {result.products.map((item) => (
               <ProductItem
                 key={item._id}
@@ -173,14 +222,14 @@ function Collection() {
                 id={item._id}
                 price={item.price}
                 image={item.image}
-                soldOut={item.sizes.every(entry => entry.stock === 0)}
+                soldOut={isSoldOut(item)}
               />
             ))}
           </div>
         )}
 
         {result.pages > 1 && (
-          <div className='flex justify-center items-center gap-2 mt-10 text-sm'>
+          <nav className='flex flex-wrap justify-center items-center gap-2 mt-10 text-sm' aria-label='Pages'>
             <button
               onClick={() => goToPage(page - 1)}
               disabled={page === 1}
@@ -188,10 +237,13 @@ function Collection() {
             >
               Prev
             </button>
-            {Array.from({ length: result.pages }, (_, index) => index + 1).map(number => (
+            {pageNumbers(page, result.pages).map((number, index) => number === '…' ? (
+              <span key={`gap-${index}`} className='px-1 text-gray-400'>…</span>
+            ) : (
               <button
                 key={number}
                 onClick={() => goToPage(number)}
+                aria-current={number === page ? 'page' : undefined}
                 className={`border px-3 py-1 cursor-pointer ${number === page ? 'bg-black text-white' : ''}`}
               >
                 {number}
@@ -204,7 +256,7 @@ function Collection() {
             >
               Next
             </button>
-          </div>
+          </nav>
         )}
 
       </div>

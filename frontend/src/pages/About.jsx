@@ -6,7 +6,7 @@ import { assets } from '../assets/assets'
 function About() {
   return (
     <div>
-      <div className='text-2xl text-centre pt-8 border-t'>
+      <div className='text-2xl text-center pt-8 border-t'>
         <Title text1={'ABOUT'} text2={'US'}/>
       </div>
       <div className='my-10 flex flex-col md:flex-row gap-16'>
@@ -21,20 +21,20 @@ function About() {
         </div>
       </div>
       <div className='text-xl pr-4'>
-        <Title text1={'WHY'}text2={'CHOOSE US'}/>
+        <Title text1={'WHY'} text2={'CHOOSE US'}/>
       </div>
-      <div className='flex flex-col md:flex-row text-sm md-20'>
-        <div className='border px-10 md:px-16 py-8 sm:py-20 felx felx-col gap-5'>
+      <div className='flex flex-col md:flex-row text-sm mb-20'>
+        <div className='border px-10 md:px-16 py-8 sm:py-20 flex flex-col gap-5'>
           <b>Quality Assurance:</b>
           <p className='text-gray-600'>We are committed to providing high-quality clothing that combines comfort, durability, and style. Every product is carefully checked to ensure it meets our standards, giving you fashion you can trust and enjoy every day.</p>
         </div>
-        <div className='border px-10 md:px-16 py-8 sm:py-20 felx felx-col gap-5'>
+        <div className='border px-10 md:px-16 py-8 sm:py-20 flex flex-col gap-5'>
           <b>Convenience:</b>
           <p className='text-gray-600'>We make shopping simple and hassle-free with an easy-to-use platform, a wide range of products, and a smooth checkout process. Our goal is to help you find your favorite styles quickly and enjoy a comfortable shopping experience.</p>
         </div>
-        <div className='border px-10 md:px-16 py-8 sm:py-20 felx felx-col gap-5'>
+        <div className='border px-10 md:px-16 py-8 sm:py-20 flex flex-col gap-5'>
           <b>Exceptional Customer Service:</b>
-          <p c className='text-gray-600'>Customer satisfaction is our top priority. Our dedicated support team is always ready to assist you, ensuring a friendly, reliable, and smooth shopping experience from start to finish.</p>
+          <p className='text-gray-600'>Customer satisfaction is our top priority. Our dedicated support team is always ready to assist you, ensuring a friendly, reliable, and smooth shopping experience from start to finish.</p>
         </div>
       </div>
       <NewsLetterBox/>

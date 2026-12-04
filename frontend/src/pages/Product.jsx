@@ -1,9 +1,8 @@
-import React, { useState,useEffect } from 'react'
-import { useParams } from 'react-router-dom'
-import { useContext } from 'react'
+import React, { useContext, useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
 import { ShopContext } from '../Context/ShopContext'
-import { assets } from '../assets/assets'
 import RelatedProduct from '../Components/RelatedProduct'
+import { isSoldOut } from '../utils/product'
 
 // Shown with "Only N left" when this few or fewer remain
 const LOW_STOCK = 5
@@ -16,153 +15,154 @@ const DETAILS = [
   ['care', 'Care'],
 ]
 
-function Product() {
-  const {productId} = useParams()
-  const {products,currency,addToCart} = useContext(ShopContext)
-  const [productData, setProductData] = useState(false)
-  const [image, setImage] = useState('')
+function ProductView({ product }) {
+  const { currency, addToCart } = useContext(ShopContext)
+  const [image, setImage] = useState(product.image[0])
   const [size, setSize] = useState('')
 
-  
-    const fetchProductData = async () => {
+  const selectedStock = size ? product.sizes.find((item) => item.size === size)?.stock ?? 0 : 0
+  const soldOut = isSoldOut(product)
+  const details = DETAILS.filter(([key]) => product[key]).map(([key, label]) => [label, product[key]])
 
-    products.map((item)=>{
-      if(item._id == productId){
-        setProductData(item)
-        setImage(item.image[0])
-        setSize('')
-        return null;
-      }
-    })
-  }
-  
-  
+  return (
+    <div className='border-t-2 pt-6'>
 
-  useEffect(()=>{
-    fetchProductData()
-  },[productId,products])
+      <nav className='text-xs text-gray-500 mb-6' aria-label='Breadcrumb'>
+        <Link to='/' className='hover:text-black'>Home</Link>
+        <span className='mx-2'>/</span>
+        <Link to='/collection' className='hover:text-black'>Collection</Link>
+        <span className='mx-2'>/</span>
+        <span>{product.category}</span>
+        <span className='mx-2'>/</span>
+        <span>{product.subCategory}</span>
+      </nav>
 
+      <div className='flex gap-12 flex-col sm:flex-row'>
 
-  const selectedStock = productData && size ? productData.sizes.find((item)=>item.size===size)?.stock ?? 0 : 0
-  const soldOut = productData && productData.sizes.every((item)=>item.stock===0)
-  const details = productData ? DETAILS.filter(([key])=>productData[key]).map(([key, label])=>[label, productData[key]]) : []
-
-  return productData ? (
-    <div className='border-t-2 pt-10 transition-opacity ease-in duration-500 opacity-100'>
-       
-      {/*Product data*/} 
-
-      <div className = 'flex gap-12 flex-col sm:flex-row'>
-
-        {/*------------Product image------------*/}
-        <div className="flex-1 flex flex-col-reverse gap-3 sm:flex-row">
-          <div className="flex sm:flex-col overflow-auto sm:overflow-y-scroll justify-between sm:justify-normal sm:w-[18.7%] w-full">
-            {productData.image.map((item,index)=>(
-              <img onClick={()=>setImage(item)} key={index} src={item} alt={productData.name} className="w-[24%] sm:w-full sm:mb-3 flex-shrink-0 cursor-pointer"/>
+        {/*------------Product images------------*/}
+        <div className='flex-1 flex flex-col-reverse gap-3 sm:flex-row'>
+          <div className='flex sm:flex-col gap-2 sm:gap-3 overflow-auto sm:w-[18.7%] w-full'>
+            {product.image.map((item, index) => (
+              <button
+                type='button'
+                key={index}
+                onClick={() => setImage(item)}
+                className={`w-[24%] sm:w-full flex-shrink-0 cursor-pointer border ${item === image ? 'border-black' : 'border-transparent'}`}
+                aria-label={`Show image ${index + 1}`}
+              >
+                <img src={item} alt='' className='w-full' />
+              </button>
             ))}
-
           </div>
-          <div className='w-full sm:w-[80%] '>
-            <img className="w-full h-auto" src={image}/>
-
+          <div className='w-full sm:w-[80%] bg-gray-100'>
+            <img className='w-full h-auto' src={image} alt={product.name} />
           </div>
         </div>
 
         {/*---------Product details---------*/}
-        <div className="flex-1">
-          <h1 className="font-medium text-2xl mt-2">{productData.name}</h1>
-          <div className="flex items-center gap-1 mt-2">
-            <img src={assets.star_icon} alt="" className="w-3.5"/>
-            <img src={assets.star_icon} alt="" className="w-3.5" />
-            <img src={assets.star_icon} alt="" className="w-3.5" />
-            <img src={assets.star_icon} alt="" className="w-3.5" />
-            <img src={assets.star_dull_icon} alt="" className="w-3.5" />
-            <p className="pl-2">(120)</p>
+        <div className='flex-1'>
+          <h1 className='font-medium text-2xl mt-2'>{product.name}</h1>
+          <p className='mt-5 text-3xl font-medium'>{currency}{product.price}</p>
+          <p className='mt-5 text-gray-500 md:w-4/5 whitespace-pre-line'>{product.description}</p>
 
-          </div>
-          <p className="mt-5 text-3xl font-medium">{currency}{productData.price}</p>
-          <p className="mt-5 text-gray-500 md:w-4/5">
-            {productData.description}
-          </p>
-
-          <div className="flex flex-col gap-4 my-8">
+          <div className='flex flex-col gap-4 my-8'>
             <p>Select Size</p>
-            <div className=" flex flex-wrap gap-2 ">
-              {productData.sizes.map((item)=>(
+            <div className='flex flex-wrap gap-2'>
+              {product.sizes.map((item) => (
                 <button
+                  type='button'
                   key={item.size}
-                  onClick={()=>setSize(item.size)}
-                  disabled={item.stock===0}
-                  title={item.stock===0 ? 'Sold out' : undefined}
-                  className={`border py-2 px-4 bg-gray-100 ${item.stock===0 ? 'text-gray-400 line-through cursor-not-allowed' : 'cursor-pointer'} ${item.size===size ? 'border-red-500' :''}`}
+                  onClick={() => setSize(item.size)}
+                  disabled={item.stock === 0}
+                  aria-pressed={item.size === size}
+                  title={item.stock === 0 ? 'Sold out' : undefined}
+                  className={`min-w-12 border py-2 px-4 transition-colors ${
+                    item.stock === 0
+                      ? 'bg-gray-50 border-gray-200 text-gray-400 line-through cursor-not-allowed'
+                      : item.size === size
+                        ? 'bg-black border-black text-white cursor-pointer'
+                        : 'bg-gray-100 border-gray-200 hover:border-black cursor-pointer'
+                  }`}
                 >
                   {item.size}
                 </button>
               ))}
-
             </div>
-            {selectedStock > 0 && selectedStock <= LOW_STOCK && (
-              <p className="text-sm text-red-600">Only {selectedStock} left in this size</p>
-            )}
-
+            <p className='text-sm min-h-5'>
+              {selectedStock > 0 && selectedStock <= LOW_STOCK && (
+                <span className='text-red-600'>Only {selectedStock} left in this size</span>
+              )}
+              {!soldOut && product.sizes.some((item) => item.stock === 0) && !size && (
+                <span className='text-gray-400'>Crossed-out sizes are sold out</span>
+              )}
+            </p>
           </div>
 
           <button
-            onClick={()=>addToCart(productData._id,size)}
+            onClick={() => addToCart(product._id, size)}
             disabled={soldOut}
-            className="bg-black text-white py-3 px-8 text-sm active:bg-gray-700 cursor-pointer disabled:bg-gray-400 disabled:cursor-not-allowed"
+            className='bg-black text-white py-3 px-8 text-sm active:bg-gray-700 cursor-pointer disabled:bg-gray-400 disabled:cursor-not-allowed'
           >
             {soldOut ? 'SOLD OUT' : 'ADD TO CART'}
           </button>
 
           <hr className='mt-8 sm:w-4/5' />
 
-          <div className="text-sm text-gray-500 mt-5 flex flex-col gap-1">
-
-            <p>100% Original product.</p>
-            <p>Cash on deliver is availabe on this product.</p>
-            <p>Easy return and exchange ploicy within 10 days.</p>
-
+          <div className='text-sm text-gray-500 mt-5 flex flex-col gap-1'>
+            <p>100% original product.</p>
+            <p>Cash on delivery is available on this product.</p>
+            <p>Easy return and exchange policy within 10 days.</p>
           </div>
-
-
-        </div>
-
-      </div>
-
-      {/*-----------Description and reviews section-----------*/}
-
-      <div className="mt-20">
-        <div className="flex">
-          <b className="border px-5 pt-3 text-sm">Description</b>
-          <p className="border px-5 py-3 text-sm">Reviews(122)</p>
-
-        </div>
-        <div className="flex flex-col gap-4 border px-6 py-6 text-sm text-gray-500">
-          <p className="whitespace-pre-line">{productData.description}</p>
-          {details.length > 0 && (
-            <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2">
-              {details.map(([label, value])=>(
-                <React.Fragment key={label}>
-                  <dt className="font-medium text-gray-700">{label}</dt>
-                  <dd className="whitespace-pre-line">{value}</dd>
-                </React.Fragment>
-              ))}
-            </dl>
-          )}
-
         </div>
       </div>
 
-      {/*-----------Related products section-----------*/}
+      {/*-----------Product details section-----------*/}
+      {details.length > 0 && (
+        <div className='mt-20'>
+          <p className='border border-b-0 inline-block px-5 py-3 text-sm font-medium'>Product details</p>
+          <dl className='grid grid-cols-[max-content_1fr] gap-x-8 gap-y-3 border px-6 py-6 text-sm text-gray-500'>
+            {details.map(([label, value]) => (
+              <React.Fragment key={label}>
+                <dt className='font-medium text-gray-700'>{label}</dt>
+                <dd className='whitespace-pre-line'>{value}</dd>
+              </React.Fragment>
+            ))}
+          </dl>
+        </div>
+      )}
 
-      <RelatedProduct category={productData.category} subCategory={productData.subCategory} />
-
-
-
-
+      <RelatedProduct productId={product._id} category={product.category} subCategory={product.subCategory} />
     </div>
-  ) : <div className='opacity-0'></div>
+  )
+}
+
+function Product() {
+  const { productId } = useParams()
+  const { products, productsLoaded } = useContext(ShopContext)
+  const product = products.find((item) => item._id === productId)
+
+  if (product) return <ProductView key={product._id} product={product} />
+
+  if (!productsLoaded) {
+    return (
+      <div className='border-t-2 pt-10 flex flex-col sm:flex-row gap-12 animate-pulse' aria-hidden='true'>
+        <div className='flex-1 bg-gray-200 aspect-[4/5]'></div>
+        <div className='flex-1 flex flex-col gap-4'>
+          <div className='h-7 bg-gray-200 w-3/4'></div>
+          <div className='h-8 bg-gray-200 w-1/4'></div>
+          <div className='h-20 bg-gray-200 w-4/5'></div>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className='border-t-2 py-24 text-center'>
+      <p className='text-2xl mb-3'>This product is no longer available</p>
+      <p className='text-gray-500 mb-8'>It may have been removed from the store.</p>
+      <Link to='/collection' className='bg-black text-white text-sm px-8 py-3'>BROWSE THE COLLECTION</Link>
+    </div>
+  )
 }
 
 export default Product
