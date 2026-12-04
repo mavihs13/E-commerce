@@ -5,6 +5,7 @@ import {Routes,Route}  from 'react-router-dom'
 import Add from './pages/Add'
 import List from './pages/List'
 import Orders from './pages/Orders'
+import Edit from './pages/Edit'
 import Login from './components/Login'
 import { ToastContainer } from 'react-toastify';
 import axios from 'axios'
@@ -47,6 +48,7 @@ const App = () => {
               <Route path='/add' element={<Add token={token}/>} />
               <Route path='/List' element={<List token={token} />} />
               <Route path='/Orders' element={<Orders token={token}/>} />
+              <Route path='/edit/:id' element={<Edit token={token}/>} />
             </Routes>
           </div>
         </div>
