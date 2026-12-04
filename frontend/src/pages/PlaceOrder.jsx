@@ -118,7 +118,7 @@ function PlaceOrder() {
 
       switch (method) {
         //API CALLS FOR COD
-        case "cod": 
+        case "cod": {
           const response = await axios.post(
             backendUrl + "/api/order/place",
             orderData,
@@ -137,23 +137,24 @@ function PlaceOrder() {
           }
 
           break;
-        case 'stripe':
+        }
+        case "stripe": {
           const totalAmount = getCartAmount() + delivery_fee;
 
-    if (totalAmount < 50) {
-        toast.error("Minimum online payment amount is ₹50");
-        return;
-    }
-          const responseStripe  = await axios.post(backendUrl+'/api/order/stripe',orderData,{headers:{token}})
-          if(responseStripe.data.success){
-            const {session_url} = responseStripe.data
-            window.location.replace(session_url)
-          }else{
-            toast.error(responseStripe.data.message)
+          if (totalAmount < 50) {
+            toast.error("Minimum online payment amount is ₹50");
+            return;
+          }
+          const responseStripe = await axios.post(backendUrl + "/api/order/stripe", orderData, { headers: { token } });
+          if (responseStripe.data.success) {
+            const { session_url } = responseStripe.data;
+            window.location.replace(session_url);
+          } else {
+            toast.error(responseStripe.data.message);
           }
 
-
-        break;
+          break;
+        }
 
         case "razorpay": {
           if (!(await loadRazorpayScript())) {

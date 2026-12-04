@@ -8,7 +8,7 @@ import { toast } from 'react-toastify'
 function Verify() {
     const {navigate,token,setCartItems,backendUrl} = useContext(ShopContext)
 
-    const [searchParams, setSearchParams] = useSearchParams()
+    const [searchParams] = useSearchParams()
 
     const success= searchParams.get('success')
     const orderId = searchParams.get('orderId')
