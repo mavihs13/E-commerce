@@ -16,12 +16,13 @@ admin (panel) ────┘                      └─► Stripe / Razorpay p
 
 ## Features
 
-**Customers:** browse, search and filter products · pick sizes · cart saved to their account · checkout with cash on delivery, Stripe or Razorpay (UPI, cards) · order history with status.
+**Customers:** search products, filter by category, type, size in stock and colour, sort, and browse page by page · see which sizes are sold out or nearly gone · product details (material, fit, care…) · cart saved to their account · checkout with cash on delivery, Stripe or Razorpay (UPI, cards) · order history with status.
 
-**Admin:** add products with up to four images · list and remove products · see all orders and update their status.
+**Admin:** add and edit products with up to four images (replace or remove each one) · stock per size · list and remove products · see all orders and update their status.
 
 **How the backend keeps it safe**
 - Order totals are calculated on the server from product prices in the database; prices sent by the browser are ignored.
+- Stock can't be oversold: each order takes its items with a single conditional update per size, so two customers can't both buy the last one. If an online payment fails or is cancelled, the items go back in stock.
 - Payments are confirmed with Stripe or Razorpay themselves (session lookup / HMAC signature check), never from a flag in the URL.
 - Every request body is validated with zod; unknown fields are dropped.
 - Passwords are hashed with bcrypt; login tokens expire (7 days for customers, 1 day for the admin).
@@ -66,6 +67,18 @@ npm run dev               # http://localhost:5174
 
 `frontend/.env` and `admin/.env`: `VITE_BACKEND_URL=http://localhost:4004`
 
+### Upgrading a database from v1
+
+v1 stored sizes as a plain list (`["S", "M"]`); v2 keeps a stock count per size. Until existing products are converted they show no sizes, and the API prints a warning when it starts. Convert them once:
+
+```bash
+cd Backend
+npm run migrate:sizes -- --dry-run     # see what would change
+npm run migrate:sizes -- --stock=10    # convert, giving every size 10 in stock
+```
+
+Then set the real stock for each product from the admin panel (List → Edit).
+
 ### Test payments
 
 - **Stripe:** card `4242 4242 4242 4242`, any future expiry date, any CVC.
@@ -75,7 +88,7 @@ npm run dev               # http://localhost:5174
 
 ```bash
 cd Backend
-npm test          # 58 API tests against an in-memory MongoDB; Stripe, Razorpay and Cloudinary are mocked
+npm test          # 105 API tests against an in-memory MongoDB; Stripe, Razorpay and Cloudinary are mocked
 npm run lint
 ```
 
@@ -89,15 +102,30 @@ All endpoints are under `/api`. Customer routes need a `token` header from login
 |---|---|---|---|
 | POST | `/user/register`, `/user/login` | anyone | Create account / log in |
 | POST | `/user/admin` | anyone | Admin login |
-| GET | `/product/list` | anyone | All products |
+| GET | `/product/list` | anyone | Products: all of them, or searched, filtered and paged (see below) |
+| GET | `/product/filters` | anyone | Colours, sizes and price range on offer, for the filter menus |
 | POST | `/product/single` | anyone | One product |
-| POST | `/product/add`, `/product/remove` | admin | Add (multipart, up to 4 images) / remove |
+| POST | `/product/add`, `/product/update`, `/product/remove` | admin | Add / edit (multipart, up to 4 images) / remove |
 | POST | `/cart/get`, `/cart/add`, `/cart/update` | customer | Read and change the saved cart |
 | POST | `/order/place` | customer | Cash-on-delivery order |
 | POST | `/order/stripe`, `/order/verifyStripe` | customer | Stripe checkout and confirmation |
 | POST | `/order/razorpay`, `/order/verifyRazorpay` | customer | Razorpay checkout and confirmation |
 | POST | `/order/userorders` | customer | The customer's orders |
 | POST | `/order/list`, `/order/status` | admin | All orders / change status |
+
+`GET /api/product/list` takes these optional query parameters:
+
+| Parameter | Example | Meaning |
+|---|---|---|
+| `q` | `q=linen shirt` | Search name, colour, material and description; best matches first. A half-typed word matches part of the name. |
+| `category`, `subCategory`, `color` | `category=Men,Women` | Any of these values |
+| `size` | `size=M,L` | Has one of these sizes **in stock** |
+| `minPrice`, `maxPrice` | `minPrice=500` | Price range |
+| `bestSeller`, `inStock` | `inStock=true` | Only best sellers / only products with stock |
+| `sort` | `sort=price-asc` | `relevant`, `newest`, `price-asc` or `price-desc` |
+| `page`, `limit` | `page=2&limit=12` | One page (limit up to 48); the response adds `total`, `page` and `pages` |
+
+Without `page` or `limit` every matching product is returned, as in v1.
 
 ## Project layout
 
@@ -109,9 +137,10 @@ Backend/
   middleware/       Auth, validation, uploads, error handling
   models/           Mongoose schemas
   routes/           Route definitions
-  utils/            Order pricing, Cloudinary helpers
+  utils/            Order pricing, stock reservation, Cloudinary helpers
   validation/       zod request schemas
+  scripts/          One-off maintenance (migrate-sizes.js)
   tests/            Vitest + Supertest API tests
 frontend/src/       Storefront: pages/, Components/, Context/ShopContext.jsx (shared state)
-admin/src/          Admin panel: pages/ (Add, List, Orders), components/
+admin/src/          Admin panel: pages/ (Add, Edit, List, Orders), components/ (ProductForm shared by Add and Edit)
 ```
