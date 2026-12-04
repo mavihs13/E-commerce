@@ -1,52 +1,43 @@
-import React, { useContext, useState, useEffect } from 'react'
-import { ShopContext } from '../Context/ShopContext'
-import { assets } from '../assets/assets'
+import React, { useContext, useEffect, useRef } from 'react'
 import { useLocation } from 'react-router-dom'
+import { ShopContext } from '../Context/ShopContext'
+import { CloseIcon, SearchIcon } from './Icons'
 
+// Search box under the header, shown on the shop page after pressing the search icon
 function SearchBar() {
+  const { search, setSearch, showSearch, setShowSearch } = useContext(ShopContext)
+  const { pathname } = useLocation()
+  const input = useRef(null)
+  const visible = showSearch && pathname.startsWith('/collection')
 
-    const { search, setSearch, showSearch, setShowSearch } = useContext(ShopContext)
+  useEffect(() => {
+    if (visible) input.current?.focus()
+  }, [visible])
 
-    const [visible, setVisible] = useState(false)
+  if (!visible) return null
 
-    const location = useLocation()
-
-    useEffect(() => {
-        if (location.pathname.includes('collection') && showSearch) {
-            setVisible(true)
-        } else {
-            setVisible(false)
-        }
-    }, [location, showSearch])
-
-    return showSearch && visible ? (
-        <div className='border-t border-b bg-gray-50 text-center'>
-            <div className='inline-flex items-center justify-center border border-gray-400 px-5 py-2 my-5 mx-3 rounded-full w-3/4 sm:w-1/2'>
-
-                <input
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    type="text"
-                    placeholder='Search...'
-                    className='flex-1 outline-none bg-inherit text-sm'
-                />
-
-                <img
-                    className='w-4'
-                    src={assets.search_icon}
-                    alt="Search"
-                />
-
-            </div>
-
-            <img
-                src={assets.cross_icon}
-                alt="Close"
-                className='inline w-3 cursor-pointer'
-                onClick={() => setShowSearch(false)}
-            />
-        </div>
-    ) : null
+  return (
+    <div className='border-b border-line bg-sand/60'>
+      <div className='page py-4 flex items-center gap-3'>
+        <label className='flex-1 flex items-center gap-3 bg-white border border-gray-300 rounded-full px-5 py-2.5 focus-within:border-ink'>
+          <SearchIcon className='w-4 h-4 text-muted' />
+          <input
+            ref={input}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={(e) => e.key === 'Escape' && setShowSearch(false)}
+            type='search'
+            placeholder='Search for shirts, trousers, jackets…'
+            aria-label='Search products'
+            className='flex-1 outline-none bg-transparent text-sm'
+          />
+        </label>
+        <button type='button' onClick={() => setShowSearch(false)} className='w-10 h-10 flex items-center justify-center rounded-full hover:bg-sand cursor-pointer' aria-label='Close search'>
+          <CloseIcon className='w-4 h-4' />
+        </button>
+      </div>
+    </div>
+  )
 }
 
 export default SearchBar

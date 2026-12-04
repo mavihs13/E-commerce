@@ -41,7 +41,7 @@ function Edit({ token }) {
   return (
     <>
       <Link to="/list" className="text-sm text-gray-500 hover:text-black">← Back to products</Link>
-      <p className="mt-2 mb-4 text-lg">Edit product</p>
+      <h1 className="mt-2 mb-4 text-lg">Edit product</h1>
       <ProductForm key={product._id} product={product} submitLabel="SAVE" onSubmit={saveProduct} />
     </>
   );

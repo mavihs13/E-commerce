@@ -1,29 +1,123 @@
-@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@100..900&family=Prata&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300..600&family=Manrope:wght@400..700&display=swap');
 
 @import "tailwindcss";
 
-a.active hr{
-    display: block;
-}
-*{
-    font-family: "Outfit", sans-serif;
-}
-.prata-regular {
-  font-family: "Prata", serif;
-  font-weight: 400;
-  font-style: normal;
+/* Design tokens. The grey scale and black are warmed to match the paper background,
+   so every existing gray-* and black utility follows the new palette. */
+@theme {
+  --font-sans: "Manrope", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Fraunces", ui-serif, Georgia, serif;
+
+  --color-paper: #f8f5f0;
+  --color-sand: #efe8dd;
+  --color-line: #e4ddd2;
+  --color-ink: #1f1b17;
+  --color-muted: #6e665c;
+  --color-accent: #a8481f;
+  --color-accent-soft: #f5e6db;
+
+  --color-black: #1f1b17;
+  --color-gray-50: #faf8f4;
+  --color-gray-100: #f3efe8;
+  --color-gray-200: #e4ddd2;
+  --color-gray-300: #d2c9bc;
+  --color-gray-400: #a89e91;
+  --color-gray-500: #7d7468;
+  --color-gray-600: #5f574e;
+  --color-gray-700: #463f38;
+  --color-gray-800: #2f2a25;
+  --color-gray-900: #1f1b17;
 }
 
-::-webkit-scrollbar {
-  width: 0px;
-  height: 0px;
-  background: transparent; /* make scrollbar transparent */
+@layer base {
+  html {
+    background: var(--color-paper);
+    color: var(--color-ink);
+    -webkit-font-smoothing: antialiased;
+  }
+  body {
+    @apply font-sans;
+  }
+  h1, h2, h3 {
+    text-wrap: balance;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+  /* Borders without a colour use the warm line colour */
+  *, ::before, ::after {
+    border-color: var(--color-line);
+  }
 }
 
-@media (max-width:640px){
-    a.active{
-        background-color: black;
-        color:white;
-    }
+@layer components {
+  .page {
+    @apply mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8;
+  }
+
+  .font-display {
+    font-family: var(--font-display);
+    font-optical-sizing: auto;
+    letter-spacing: -0.01em;
+  }
+
+  .eyebrow {
+    @apply text-[11px] font-semibold uppercase tracking-[0.18em] text-accent;
+  }
+
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-full px-6 py-3 text-sm font-semibold transition-colors cursor-pointer select-none disabled:cursor-not-allowed;
+  }
+  /* Use with .btn, e.g. className='btn btn-primary' */
+  .btn-primary {
+    @apply bg-ink text-paper hover:bg-gray-700 disabled:bg-gray-300 disabled:text-gray-500;
+  }
+  .btn-outline {
+    @apply border border-ink/20 bg-transparent text-ink hover:border-ink disabled:opacity-40;
+  }
+  .btn-ghost {
+    @apply px-3 text-ink hover:bg-sand disabled:opacity-40;
+  }
+  .btn-danger {
+    @apply bg-red-700 text-white hover:bg-red-800 disabled:opacity-50;
+  }
+  .btn-sm {
+    @apply px-4 py-2 text-xs;
+  }
+
+  .field {
+    @apply w-full rounded-lg border border-gray-300 bg-white px-3.5 py-2.5 text-sm text-ink placeholder:text-gray-400 transition-colors outline-none focus:border-ink focus:ring-2 focus:ring-ink/10;
+  }
+  .label {
+    @apply text-xs font-medium text-muted;
+  }
+
+  .card {
+    @apply rounded-2xl border border-line bg-white;
+  }
+
+  .chip {
+    @apply inline-flex items-center gap-1 rounded-full border border-gray-300 bg-white px-3 py-1 text-xs;
+  }
+
+  .link {
+    @apply underline decoration-gray-300 underline-offset-4 hover:decoration-ink cursor-pointer;
+  }
 }
 
+/* Toasts in the store's colours */
+.Toastify__toast {
+  font-family: var(--font-sans);
+  border-radius: 14px;
+  font-size: 14px;
+  color: var(--color-ink);
+}
+
+/* Hide scrollbars on horizontal strips such as image thumbnails */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  scrollbar-width: none;
+}

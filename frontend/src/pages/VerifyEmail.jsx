@@ -26,24 +26,31 @@ function VerifyEmail() {
   }, [result])
 
   return (
-    <div className='border-t py-24 text-center'>
-      {!result && <p className='text-gray-500'>Confirming your email…</p>}
-      {result?.success && (
-        <>
-          <p className='text-2xl mb-3'>Email confirmed</p>
-          <p className='text-gray-500 mb-8'>Thank you! You can now place orders.</p>
-          <Link to='/collection' className='bg-black text-white text-sm px-8 py-3'>START SHOPPING</Link>
-        </>
-      )}
-      {result && !result.success && (
-        <>
-          <p className='text-2xl mb-3'>This link didn't work</p>
-          <p className='text-gray-500 mb-8'>{result.message}</p>
-          <Link to={token ? '/profile' : '/login'} className='bg-black text-white text-sm px-8 py-3'>
-            {token ? 'GO TO MY ACCOUNT' : 'LOG IN'}
-          </Link>
-        </>
-      )}
+    <div className='py-12'>
+      <div className='card max-w-lg mx-auto px-6 py-14 text-center'>
+        {!result && (
+          <div className='flex flex-col items-center gap-4'>
+            <span className='w-8 h-8 border-2 border-gray-300 border-t-ink rounded-full animate-spin' aria-hidden='true' />
+            <p className='text-muted' role='status'>Confirming your email…</p>
+          </div>
+        )}
+        {result?.success && (
+          <>
+            <h1 className='font-display text-3xl mb-3'>Email confirmed</h1>
+            <p className='text-muted mb-8'>Thank you! You can now place orders.</p>
+            <Link to='/collection' className='btn btn-primary'>Start shopping</Link>
+          </>
+        )}
+        {result && !result.success && (
+          <>
+            <h1 className='font-display text-3xl mb-3'>This link didn't work</h1>
+            <p className='text-muted mb-8'>{result.message}</p>
+            <Link to={token ? '/profile' : '/login'} className='btn btn-primary'>
+              {token ? 'Go to my account' : 'Log in'}
+            </Link>
+          </>
+        )}
+      </div>
     </div>
   )
 }

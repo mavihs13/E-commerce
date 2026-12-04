@@ -1,18 +1,18 @@
-import React from 'react'
+// Heading used at the top of pages and sections: an optional small line above, the
+// heading in the display serif, and an optional sentence below.
+const SIZES = {
+  page: 'text-3xl sm:text-4xl',
+  section: 'text-2xl sm:text-3xl',
+  small: 'text-xl',
+}
 
-const Title = ({ text1, text2 }) => {
+const Title = ({ eyebrow, title, subtitle, as: Tag = 'h2', size = 'section', center = false, className = '', children }) => {
   return (
-    <div className='inline-flex gap-2 items-center mb-3'>
-
-      <p className='text-gray-500'>
-        {text1}{' '}
-        <span className='text-gray-700 font-medium'>
-          {text2}
-        </span>
-      </p>
-
-      <p className='w-8 sm:w-12 h-[1px] sm:h-[2px] bg-gray-700'></p>
-
+    <div className={`${center ? 'text-center mx-auto' : ''} ${className}`}>
+      {eyebrow && <p className='eyebrow mb-2'>{eyebrow}</p>}
+      <Tag className={`font-display font-normal text-ink leading-tight ${SIZES[size]}`}>{title}</Tag>
+      {subtitle && <p className={`mt-2 text-sm sm:text-base text-muted max-w-xl ${center ? 'mx-auto' : ''}`}>{subtitle}</p>}
+      {children}
     </div>
   )
 }

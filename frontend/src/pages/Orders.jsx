@@ -2,6 +2,7 @@ import React, { useContext, useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { ShopContext } from '../Context/ShopContext'
 import Title from '../Components/Title'
+import EmptyState from '../Components/EmptyState'
 import axios from 'axios'
 import { toast } from 'react-toastify'
 import {
@@ -24,14 +25,14 @@ function Timeline({ order }) {
         return (
           <li key={step} className='flex sm:flex-col gap-3 sm:gap-2' aria-current={index === current ? 'step' : undefined}>
             <div className='flex items-center sm:w-full'>
-              <span className={`w-3 h-3 rounded-full shrink-0 ${done ? 'bg-black' : 'border-2 border-gray-300 bg-white'} ${index === current ? 'ring-4 ring-gray-200' : ''}`} />
+              <span className={`w-3 h-3 rounded-full shrink-0 ${index === current ? 'bg-accent ring-4 ring-accent-soft' : done ? 'bg-ink' : 'border-2 border-gray-300 bg-white'}`} />
               {index < FULFILMENT_STEPS.length - 1 && (
-                <span className={`hidden sm:block h-0.5 flex-1 ${index < current ? 'bg-black' : 'bg-gray-200'}`} />
+                <span className={`hidden sm:block h-0.5 flex-1 ${index < current ? 'bg-ink' : 'bg-gray-200'}`} />
               )}
             </div>
             <div className='text-xs sm:pr-2 -mt-0.5 sm:mt-0'>
-              <p className={done ? 'text-gray-900 font-medium' : 'text-gray-400'}>{STEP_LABELS[step]}</p>
-              {at && <p className='text-gray-500'>{formatDate(at, true)}</p>}
+              <p className={done ? 'text-ink font-semibold' : 'text-muted'}>{STEP_LABELS[step]}</p>
+              {at && <p className='text-muted'>{formatDate(at, true)}</p>}
             </div>
           </li>
         )
@@ -48,8 +49,8 @@ function Notice({ tone = 'gray', title, children }) {
     amber: 'bg-amber-50 border-amber-100',
   }
   return (
-    <div className={`border px-4 py-3 text-sm ${tones[tone]}`}>
-      <p className='font-medium text-gray-900'>{title}</p>
+    <div className={`rounded-xl border px-4 py-3 text-sm ${tones[tone]}`}>
+      <p className='font-semibold text-ink'>{title}</p>
       <div className='text-gray-600 mt-1 flex flex-col gap-1'>{children}</div>
     </div>
   )
@@ -145,16 +146,16 @@ function OrderActions({ order, onChanged }) {
     return (
       <div className='flex flex-wrap items-center gap-x-4 gap-y-2 text-sm'>
         {order.canCancel && (
-          <button type='button' onClick={() => setOpen('cancel')} className='border px-4 py-2 cursor-pointer hover:border-black'>
+          <button type='button' onClick={() => setOpen('cancel')} className='btn btn-outline btn-sm'>
             Cancel order
           </button>
         )}
         {order.canReturn && (
           <>
-            <button type='button' onClick={() => setOpen('return')} className='border px-4 py-2 cursor-pointer hover:border-black'>
+            <button type='button' onClick={() => setOpen('return')} className='btn btn-outline btn-sm'>
               Return items
             </button>
-            <span className='text-gray-500'>Returns open until {formatDate(order.returnBy)}</span>
+            <span className='text-muted'>Returns open until {formatDate(order.returnBy)}</span>
           </>
         )}
       </div>
@@ -163,8 +164,8 @@ function OrderActions({ order, onChanged }) {
 
   const cancelling = open === 'cancel'
   return (
-    <form onSubmit={submit} className='border border-gray-200 px-4 py-4 flex flex-col gap-3 text-sm max-w-lg'>
-      <p className='font-medium'>{cancelling ? 'Cancel this order?' : 'Return this order'}</p>
+    <form onSubmit={submit} className='rounded-xl border border-line bg-gray-50 px-4 py-4 sm:px-5 flex flex-col gap-3 text-sm max-w-lg'>
+      <p className='font-semibold'>{cancelling ? 'Cancel this order?' : 'Return this order'}</p>
       {cancelling ? (
         <p className='text-gray-600'>
           {order.payment && order.paymentMethod !== 'COD'
@@ -175,8 +176,8 @@ function OrderActions({ order, onChanged }) {
         <>
           <p className='text-gray-600'>The whole order is returned. Once we approve it, we'll arrange a pickup and refund you.</p>
           <label className='flex flex-col gap-1'>
-            <span className='text-gray-500'>Reason</span>
-            <select value={reason} onChange={(e) => setReason(e.target.value)} required className='border border-gray-300 rounded py-1.5 px-2'>
+            <span className='label'>Reason</span>
+            <select value={reason} onChange={(e) => setReason(e.target.value)} required className='field'>
               <option value='' disabled>Choose a reason</option>
               {RETURN_REASONS.map((option) => <option key={option}>{option}</option>)}
             </select>
@@ -184,14 +185,14 @@ function OrderActions({ order, onChanged }) {
         </>
       )}
       <label className='flex flex-col gap-1'>
-        <span className='text-gray-500'>{cancelling ? 'Reason (optional)' : 'Details (optional)'}</span>
-        <textarea value={details} onChange={(e) => setDetails(e.target.value)} rows={2} maxLength={300} className='border border-gray-300 rounded py-1.5 px-3' />
+        <span className='label'>{cancelling ? 'Reason (optional)' : 'Details (optional)'}</span>
+        <textarea value={details} onChange={(e) => setDetails(e.target.value)} rows={2} maxLength={300} className='field' />
       </label>
       <div className='flex gap-2'>
-        <button disabled={busy} className='bg-black text-white px-5 py-2 cursor-pointer disabled:bg-gray-500'>
+        <button disabled={busy} className={`btn btn-sm ${cancelling ? 'btn-danger' : 'btn-primary'}`}>
           {busy ? 'Please wait…' : cancelling ? 'Cancel order' : 'Request return'}
         </button>
-        <button type='button' onClick={close} className='border px-5 py-2 cursor-pointer'>
+        <button type='button' onClick={close} className='btn btn-outline btn-sm'>
           {cancelling ? 'Keep order' : 'Back'}
         </button>
       </div>
@@ -201,27 +202,27 @@ function OrderActions({ order, onChanged }) {
 
 function OrderCard({ order, currency, onChanged }) {
   return (
-    <article className='border text-gray-700'>
-      <header className='flex flex-wrap items-start justify-between gap-x-6 gap-y-2 px-4 sm:px-5 py-3 bg-gray-50 border-b text-sm'>
+    <article className='card overflow-hidden text-gray-700'>
+      <header className='flex flex-wrap items-start justify-between gap-x-6 gap-y-2 px-4 sm:px-6 py-3.5 bg-gray-50 border-b border-line text-sm'>
         <div className='flex flex-wrap gap-x-6 gap-y-1'>
-          <p><span className='text-gray-500'>Order</span> <span className='font-medium'>#{orderNumber(order)}</span></p>
-          <p><span className='text-gray-500'>Placed</span> {formatDate(order.date)}</p>
-          <p><span className='text-gray-500'>Total</span> {currency}{Number(order.amount).toLocaleString('en-IN')}</p>
-          <p className='text-gray-500'>{paymentLabel(order)}</p>
+          <p><span className='text-muted'>Order</span> <span className='font-semibold text-ink'>#{orderNumber(order)}</span></p>
+          <p><span className='text-muted'>Placed</span> {formatDate(order.date)}</p>
+          <p><span className='text-muted'>Total</span> {currency}{Number(order.amount).toLocaleString('en-IN')}</p>
+          <p className='text-muted'>{paymentLabel(order)}</p>
         </div>
-        <span className={`text-xs px-2 py-1 ${STATUS_BADGES[order.status] || STATUS_BADGES['Order Placed']}`}>{order.status}</span>
+        <span className={`text-xs font-semibold rounded-full px-2.5 py-1 ${STATUS_BADGES[order.status] || STATUS_BADGES['Order Placed']}`}>{order.status}</span>
       </header>
 
-      <div className='px-4 sm:px-5 py-4 flex flex-col gap-5'>
+      <div className='px-4 sm:px-6 py-5 flex flex-col gap-5'>
         <ul className='flex flex-col gap-3'>
           {order.items.map((item) => (
             <li key={`${item._id}-${item.size}`} className='flex items-start gap-4 text-sm'>
-              <Link to={`/product/${item._id}`} className='shrink-0'>
-                <img className='w-14 sm:w-16 bg-gray-100' src={item.image?.[0]} alt='' />
+              <Link to={`/product/${item._id}`} className='shrink-0' tabIndex={-1} aria-hidden='true'>
+                <img className='w-14 sm:w-16 aspect-4/5 object-cover rounded-lg bg-gray-100' src={item.image?.[0]} alt='' />
               </Link>
               <div>
-                <Link to={`/product/${item._id}`} className='font-medium hover:underline'>{item.name}</Link>
-                <p className='text-gray-500 mt-1'>
+                <Link to={`/product/${item._id}`} className='font-medium text-ink hover:underline underline-offset-4'>{item.name}</Link>
+                <p className='text-muted mt-1'>
                   {currency}{item.price} · Size {item.size} · Qty {item.quantity}
                 </p>
               </div>
@@ -271,10 +272,10 @@ function Orders() {
   }
 
   const heading = (
-    <div className='flex items-center justify-between gap-4 text-2xl'>
-      <Title text1={'MY'} text2={'ORDERS'} />
+    <div className='flex items-end justify-between gap-4'>
+      <Title as='h1' size='page' title='My orders' />
       {token && orders.length > 0 && (
-        <button type='button' onClick={loadOrders} disabled={loading} className='text-sm border px-4 py-2 cursor-pointer disabled:opacity-50 mb-3'>
+        <button type='button' onClick={loadOrders} disabled={loading} className='btn btn-outline btn-sm'>
           {loading ? 'Checking…' : 'Refresh'}
         </button>
       )}
@@ -283,31 +284,28 @@ function Orders() {
 
   if (!token) {
     return (
-      <div className='border-t pt-16'>
+      <div className='pt-10'>
         {heading}
-        <div className='py-20 text-center'>
-          <p className='text-gray-500 mb-8'>Log in to see your orders.</p>
-          <Link to='/login' state={{ from: '/orders' }} className='bg-black text-white text-sm px-8 py-3'>LOG IN</Link>
-        </div>
+        <EmptyState text='Log in to see your orders.'>
+          <Link to='/login' state={{ from: '/orders' }} className='btn btn-primary'>Log in</Link>
+        </EmptyState>
       </div>
     )
   }
 
   return (
-    <div className='border-t pt-16 pb-10'>
+    <div className='pt-10'>
       {heading}
 
-      {loading && orders.length === 0 && <p className='py-20 text-center text-gray-500'>Loading your orders…</p>}
+      {loading && orders.length === 0 && <p className='py-20 text-center text-muted'>Loading your orders…</p>}
 
       {!loading && orders.length === 0 && (
-        <div className='py-20 text-center'>
-          <p className='text-xl mb-2'>No orders yet</p>
-          <p className='text-gray-500 mb-8'>When you place an order it will show up here.</p>
-          <Link to='/collection' className='bg-black text-white text-sm px-8 py-3'>START SHOPPING</Link>
-        </div>
+        <EmptyState title='No orders yet' text='When you place an order it will show up here.'>
+          <Link to='/collection' className='btn btn-primary'>Start shopping</Link>
+        </EmptyState>
       )}
 
-      <div className='flex flex-col gap-6 mt-2'>
+      <div className='flex flex-col gap-6 mt-8'>
         {orders.map((order) => (
           <OrderCard key={order._id} order={order} currency={currency} onChanged={replaceOrder} />
         ))}

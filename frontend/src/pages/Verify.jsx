@@ -44,20 +44,22 @@ function Verify() {
       : problem
 
   return (
-    <div className='border-t py-24 flex flex-col items-center text-center gap-4'>
-      {message ? (
-        <>
-          <p className='text-gray-600 max-w-md'>{message}</p>
-          <Link to={token ? '/orders' : '/login'} className='bg-black text-white text-sm px-8 py-3'>
-            {token ? 'MY ORDERS' : 'LOG IN'}
-          </Link>
-        </>
-      ) : (
-        <>
-          <span className='w-8 h-8 border-2 border-gray-300 border-t-black rounded-full animate-spin' aria-hidden='true' />
-          <p className='text-gray-600' role='status'>Confirming your payment…</p>
-        </>
-      )}
+    <div className='py-12'>
+      <div className='card max-w-lg mx-auto px-6 py-14 flex flex-col items-center text-center gap-4'>
+        {message ? (
+          <>
+            <h1 className='text-gray-600 max-w-md'>{message}</h1>
+            <Link to={token ? '/orders' : '/login'} className='btn btn-primary mt-2'>
+              {token ? 'My orders' : 'Log in'}
+            </Link>
+          </>
+        ) : (
+          <>
+            <span className='w-8 h-8 border-2 border-gray-300 border-t-ink rounded-full animate-spin' aria-hidden='true' />
+            <p className='text-gray-600' role='status'>Confirming your payment…</p>
+          </>
+        )}
+      </div>
     </div>
   )
 }

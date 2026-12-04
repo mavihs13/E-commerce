@@ -1,31 +1,30 @@
 import React from 'react'
+import { Link } from 'react-router-dom'
 import { assets } from '../assets/assets'
+import { ArrowRightIcon } from './Icons'
 
 function Hero() {
   return (
-    <div className='flex flex-col sm:flex-row border border-gray-200'>
-        {/* left section */}
-        <div className='w-full sm:w-1/2 flex items-center justify-center py-10 sm:py-0'>
-              <div className='text-[#414141]'>
-                <div className='flex items-center gap-2'>
-
-                <p className='w-8 md:w-11 h-[2px] bg-[#414141]'></p>
-                <p className='font-medium text-sm md:text-base'>OUR BESTSELLER</p>
-
-              </div>
-              <h1 className='prata-regular text-3xl sm:py-3 lg:text-5xl leading-relaxed'>Latest Arrivals</h1>
-              <div className="flex items-center gap-2">
-                <p className='font-semibold text-sm md:text-base'>Shop Now</p>
-                <p className='w-8 md:w-11 h-[2px] bg-[#414141]'></p>
-
-              </div>
-
-              </div>
+    <section className='mt-6 sm:mt-8 grid md:grid-cols-2 overflow-hidden rounded-3xl bg-sand'>
+      <div className='flex flex-col justify-center gap-6 px-6 py-12 sm:px-12 lg:px-16'>
+        <p className='eyebrow'>New this season</p>
+        <h1 className='font-display text-4xl sm:text-5xl lg:text-6xl leading-[1.05] text-ink'>
+          Easy layers for <em className='text-accent not-italic sm:italic'>every</em> day.
+        </h1>
+        <p className='text-muted max-w-md leading-relaxed'>
+          Soft cotton tops, relaxed trousers and warm knits for women, men and kids. Pay online or when it arrives, and return within 7 days.
+        </p>
+        <div className='flex flex-wrap gap-3'>
+          <Link to='/collection?sort=newest' className='btn btn-primary'>
+            Shop new arrivals <ArrowRightIcon className='w-4 h-4' />
+          </Link>
+          <a href='#best-sellers' className='btn btn-outline'>See best sellers</a>
         </div>
-        {/* right section */}
-        <img src={assets.hero_img} className='w-full sm:w-1/2' alt="" />
-
-    </div>
+      </div>
+      <div className='relative min-h-72 md:min-h-[32rem]'>
+        <img src={assets.hero_img} className='absolute inset-0 w-full h-full object-cover' alt='Knitwear and jackets on a clothes rail' />
+      </div>
+    </section>
   )
 }
 

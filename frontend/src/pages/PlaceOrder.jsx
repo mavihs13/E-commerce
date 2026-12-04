@@ -8,6 +8,8 @@ import { assets } from "../assets/assets";
 import { useContext } from "react";
 import { ShopContext } from "../Context/ShopContext";
 import AddressFields from "../Components/AddressFields";
+import EmptyState from "../Components/EmptyState";
+import { formatMoney } from "../utils/product";
 import VerifyEmailNotice from "../Components/VerifyEmailNotice";
 import { EMPTY_ADDRESS, pickAddress, formatAddress } from "../utils/address";
 
@@ -218,120 +220,148 @@ function PlaceOrder() {
 
   if (lines.length === 0) {
     return (
-      <div className="border-t py-24 text-center">
-        <p className="text-xl mb-2">Your cart is empty</p>
-        <p className="text-gray-500 mb-8">Add something to your cart before checking out.</p>
-        <Link to="/collection" className="bg-black text-white text-sm px-8 py-3">CONTINUE SHOPPING</Link>
+      <div className="pt-10">
+        <Title as="h1" size="page" title="Checkout" />
+        <EmptyState title="Your cart is empty" text="Add something to your cart before checking out.">
+          <Link to="/collection" className="btn btn-primary">Continue shopping</Link>
+        </EmptyState>
       </div>
     );
   }
 
   const paymentMethods = [
-    ["stripe", <img className="h-5" src={assets.stripe_logo} alt="Stripe" />],
-    ["razorpay", <img className="h-5" src={assets.razorpay_logo} alt="Razorpay" />],
-    ["cod", <span className="text-gray-600 text-sm font-medium">CASH ON DELIVERY</span>],
+    ["razorpay", "UPI, cards and wallets", "Google Pay, PhonePe, Paytm, cards and net banking", <img className="h-5" src={assets.razorpay_logo} alt="Razorpay" />],
+    ["stripe", "Credit or debit card", "Visa, Mastercard and American Express", <img className="h-5" src={assets.stripe_logo} alt="Stripe" />],
+    ["cod", "Cash on delivery", "Pay in cash when your order arrives", null],
   ];
 
+  // A round marker for the selected option in a list of choices
+  const radioDot = (on) => (
+    <span className={`mt-0.5 w-4.5 h-4.5 shrink-0 rounded-full border-2 flex items-center justify-center ${on ? "border-ink" : "border-gray-300"}`}>
+      {on && <span className="w-2 h-2 rounded-full bg-ink" />}
+    </span>
+  );
+  const choiceClass = (on) =>
+    `flex items-start gap-3 rounded-xl border px-4 py-3.5 text-left text-sm cursor-pointer transition-colors ${on ? "border-ink bg-white ring-1 ring-ink" : "border-gray-300 bg-white hover:border-gray-500"}`;
+
   return (
-    <form
-      onSubmit={onSubmitHandler}
-      className="flex flex-col sm:flex-row justify-between gap-8 pt-5 sm:pt-14 min-h-[80vh] border-t"
-    >
-      {/*-----------Left side: delivery address---------*/}
-      <div className="flex flex-col gap-4 w-full sm:max-w-[480px]">
-        <div className="text-xl sm:text-2xl my-3">
-          <Title text1={"DELIVERY"} text2={"INFORMATION"} />
-        </div>
-        {savedAddresses.length > 0 && (
-          <div className="flex flex-col gap-2" role="radiogroup" aria-label="Delivery address">
-            {savedAddresses.map((address) => (
-              <button
-                type="button"
-                key={address._id}
-                role="radio"
-                aria-checked={choice === address._id}
-                onClick={() => setPicked(address._id)}
-                className={`flex items-start gap-3 border px-3 py-2.5 text-left text-sm cursor-pointer ${choice === address._id ? "border-black" : "border-gray-300"}`}
-              >
-                <span className={`mt-1 min-w-3.5 h-3.5 border rounded-full ${choice === address._id ? "bg-green-400" : ""}`}></span>
-                <span>
-                  <span className="font-medium">{address.firstName} {address.lastName}</span>
-                  <span className="block text-gray-600">{formatAddress(address)}</span>
-                  <span className="block text-gray-500">{address.phone}</span>
-                </span>
-              </button>
-            ))}
-            <button
-              type="button"
-              role="radio"
-              aria-checked={choice === "new"}
-              onClick={() => setPicked("new")}
-              className={`flex items-center gap-3 border px-3 py-2.5 text-left text-sm cursor-pointer ${choice === "new" ? "border-black" : "border-gray-300"}`}
-            >
-              <span className={`min-w-3.5 h-3.5 border rounded-full ${choice === "new" ? "bg-green-400" : ""}`}></span>
-              Use a new address
-            </button>
-          </div>
-        )}
+    <form onSubmit={onSubmitHandler} className="pt-10">
+      <Title as="h1" size="page" title="Checkout" />
 
-        {choice === "new" && (
-          <>
-            <AddressFields value={newAddress} onChange={(name, value) => setNewAddress((data) => ({ ...data, [name]: value }))} />
-            {profile && (
-              <label className="flex items-center gap-2 text-sm text-gray-600 cursor-pointer">
-                <input type="checkbox" checked={saveAddress} onChange={(e) => setSaveAddress(e.target.checked)} />
-                Save this address for next time
-              </label>
-            )}
-          </>
-        )}
-      </div>
-
-      {/* ---------------Right side: summary and payment---------------- */}
-      <div className="sm:mt-8 w-full sm:max-w-[450px]">
-        <div className="flex flex-col gap-3 mb-8">
-          {lines.map(({ product, size, quantity }) => (
-            <div key={`${product._id}-${size}`} className="flex items-center gap-3 text-sm">
-              <img src={product.image[0]} alt="" className="w-12 bg-gray-100" />
-              <div className="flex-1">
-                <p className="line-clamp-1">{product.name}</p>
-                <p className="text-gray-500">Size {size} × {quantity}</p>
+      <div className="mt-8 grid gap-8 lg:grid-cols-[1fr_26rem] items-start">
+        <div className="flex flex-col gap-6 min-w-0">
+          {/*-----------Delivery address---------*/}
+          <section className="card p-5 sm:p-7">
+            <h2 className="flex items-center gap-3 font-display text-xl mb-5">
+              <span className="w-7 h-7 rounded-full bg-ink text-paper text-xs font-sans font-semibold flex items-center justify-center">1</span>
+              Delivery address
+            </h2>
+            {savedAddresses.length > 0 && (
+              <div className="flex flex-col gap-2.5 mb-5" role="radiogroup" aria-label="Delivery address">
+                {savedAddresses.map((address) => (
+                  <button
+                    type="button"
+                    key={address._id}
+                    role="radio"
+                    aria-checked={choice === address._id}
+                    onClick={() => setPicked(address._id)}
+                    className={choiceClass(choice === address._id)}
+                  >
+                    {radioDot(choice === address._id)}
+                    <span>
+                      <span className="font-semibold">{address.firstName} {address.lastName}</span>
+                      <span className="block text-gray-600 mt-0.5">{formatAddress(address)}</span>
+                      <span className="block text-muted">{address.phone}</span>
+                    </span>
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={choice === "new"}
+                  onClick={() => setPicked("new")}
+                  className={choiceClass(choice === "new")}
+                >
+                  {radioDot(choice === "new")}
+                  Use a new address
+                </button>
               </div>
-              <p>{currency}{product.price * quantity}</p>
+            )}
+
+            {choice === "new" && (
+              <>
+                <AddressFields value={newAddress} onChange={(name, value) => setNewAddress((data) => ({ ...data, [name]: value }))} />
+                {profile && (
+                  <label className="flex items-center gap-2 text-sm text-gray-600 cursor-pointer mt-4">
+                    <input type="checkbox" className="w-4 h-4 accent-ink" checked={saveAddress} onChange={(e) => setSaveAddress(e.target.checked)} />
+                    Save this address for next time
+                  </label>
+                )}
+              </>
+            )}
+          </section>
+
+          {/*-----------Payment---------*/}
+          <section className="card p-5 sm:p-7">
+            <h2 className="flex items-center gap-3 font-display text-xl mb-5">
+              <span className="w-7 h-7 rounded-full bg-ink text-paper text-xs font-sans font-semibold flex items-center justify-center">2</span>
+              Payment
+            </h2>
+            <div className="flex flex-col gap-2.5" role="radiogroup" aria-label="Payment method">
+              {paymentMethods.map(([value, title, hint, logo]) => (
+                <button
+                  type="button"
+                  key={value}
+                  role="radio"
+                  aria-checked={method === value}
+                  onClick={() => setMethod(value)}
+                  className={choiceClass(method === value)}
+                >
+                  {radioDot(method === value)}
+                  <span className="flex-1">
+                    <span className="block font-semibold">{title}</span>
+                    <span className="block text-muted mt-0.5">{hint}</span>
+                  </span>
+                  {logo && <span className="hidden sm:flex items-center">{logo}</span>}
+                </button>
+              ))}
             </div>
-          ))}
+          </section>
         </div>
 
-        <CartTotal />
-
-        <div className="mt-12">
-          <Title text1={"PAYMENT"} text2={"METHOD"} />
-          <div className="flex flex-col gap-3 lg:flex-row" role="radiogroup" aria-label="Payment method">
-            {paymentMethods.map(([value, label]) => (
-              <button
-                type="button"
-                key={value}
-                role="radio"
-                aria-checked={method === value}
-                onClick={() => setMethod(value)}
-                className={`flex items-center gap-3 border p-2 px-3 cursor-pointer ${method === value ? "border-black" : "border-gray-300"}`}
-              >
-                <span className={`min-w-3.5 h-3.5 border rounded-full ${method === value ? "bg-green-400" : ""}`}></span>
-                <span className="mx-2 flex items-center">{label}</span>
-              </button>
+        {/* ---------------Order summary---------------- */}
+        <aside className="card p-5 sm:p-7 lg:sticky lg:top-24">
+          <h2 className="font-display text-xl mb-5">Order summary</h2>
+          <ul className="flex flex-col gap-4 mb-6">
+            {lines.map(({ product, size, quantity }) => (
+              <li key={`${product._id}-${size}`} className="flex items-center gap-3 text-sm">
+                <span className="relative shrink-0">
+                  <img src={product.image[0]} alt="" className="w-14 aspect-4/5 object-cover rounded-lg bg-gray-100" />
+                  <span className="absolute -top-2 -right-2 min-w-5 h-5 px-1 rounded-full bg-gray-600 text-white text-[11px] leading-5 text-center">{quantity}</span>
+                </span>
+                <span className="flex-1 min-w-0">
+                  <span className="block line-clamp-1">{product.name}</span>
+                  <span className="block text-muted">Size {size} × {quantity}</span>
+                </span>
+                <span className="font-medium">{currency}{formatMoney(product.price * quantity)}</span>
+              </li>
             ))}
-          </div>
-          <VerifyEmailNotice className="mt-8" />
-          <div className="w-full text-end mt-8">
-            <button
-              type="submit"
-              disabled={placing || profile?.emailVerified === false}
-              className="bg-black text-white px-16 py-3 text-sm cursor-pointer disabled:bg-gray-400 disabled:cursor-wait"
-            >
-              {placing ? "PLACING ORDER…" : "PLACE ORDER"}
-            </button>
-          </div>
-        </div>
+          </ul>
+
+          <CartTotal />
+
+          <VerifyEmailNotice className="mt-6" />
+          <button
+            type="submit"
+            disabled={placing || profile?.emailVerified === false}
+            className="btn btn-primary w-full mt-6 py-3.5"
+          >
+            {placing ? "Placing order…" : method === "cod" ? "Place order" : "Place order and pay"}
+          </button>
+          <p className="mt-3 text-xs text-muted text-center">
+            {method === "cod" ? "You pay when the order arrives." : "You'll finish paying in a secure window."}
+          </p>
+        </aside>
       </div>
     </form>
   );

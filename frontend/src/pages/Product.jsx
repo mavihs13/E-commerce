@@ -3,7 +3,9 @@ import { Link, useParams } from 'react-router-dom'
 import { ShopContext } from '../Context/ShopContext'
 import RelatedProduct from '../Components/RelatedProduct'
 import { isSoldOut } from '../utils/product'
+import { RETURN_DAYS } from '../utils/store'
 import HeartIcon from '../Components/HeartIcon'
+import { ReturnIcon, ShieldIcon, TruckIcon } from '../Components/Icons'
 
 // Shown with "Only N left" when this few or fewer remain
 const LOW_STOCK = 5
@@ -27,49 +29,54 @@ function ProductView({ product }) {
   const details = DETAILS.filter(([key]) => product[key]).map(([key, label]) => [label, product[key]])
 
   return (
-    <div className='border-t-2 pt-6'>
-
-      <nav className='text-xs text-gray-500 mb-6' aria-label='Breadcrumb'>
-        <Link to='/' className='hover:text-black'>Home</Link>
+    <div className='pt-6'>
+      <nav className='text-xs text-muted mb-6' aria-label='Breadcrumb'>
+        <Link to='/' className='hover:text-ink'>Home</Link>
         <span className='mx-2'>/</span>
-        <Link to='/collection' className='hover:text-black'>Collection</Link>
+        <Link to={`/collection?category=${product.category}`} className='hover:text-ink'>{product.category}</Link>
         <span className='mx-2'>/</span>
-        <span>{product.category}</span>
-        <span className='mx-2'>/</span>
-        <span>{product.subCategory}</span>
+        <Link to={`/collection?category=${product.category}&type=${product.subCategory}`} className='hover:text-ink'>{product.subCategory}</Link>
       </nav>
 
-      <div className='flex gap-12 flex-col sm:flex-row'>
+      <div className='grid gap-8 lg:gap-14 md:grid-cols-[1.15fr_1fr] items-start'>
 
         {/*------------Product images------------*/}
-        <div className='flex-1 flex flex-col-reverse gap-3 sm:flex-row'>
-          <div className='flex sm:flex-col gap-2 sm:gap-3 overflow-auto sm:w-[18.7%] w-full'>
-            {product.image.map((item, index) => (
-              <button
-                type='button'
-                key={index}
-                onClick={() => setImage(item)}
-                className={`w-[24%] sm:w-full flex-shrink-0 cursor-pointer border ${item === image ? 'border-black' : 'border-transparent'}`}
-                aria-label={`Show image ${index + 1}`}
-              >
-                <img src={item} alt='' className='w-full' />
-              </button>
-            ))}
-          </div>
-          <div className='w-full sm:w-[80%] bg-gray-100'>
-            <img className='w-full h-auto' src={image} alt={product.name} />
+        <div className='flex flex-col-reverse gap-3 sm:flex-row'>
+          {product.image.length > 1 && (
+            <div className='flex sm:flex-col gap-2 sm:gap-3 overflow-x-auto no-scrollbar sm:w-22 shrink-0 p-1 -m-1'>
+              {product.image.map((item, index) => (
+                <button
+                  type='button'
+                  key={index}
+                  onClick={() => setImage(item)}
+                  className={`w-16 sm:w-full shrink-0 overflow-hidden rounded-lg cursor-pointer ring-offset-2 ring-offset-paper transition ${item === image ? 'ring-2 ring-ink' : 'opacity-70 hover:opacity-100'}`}
+                  aria-label={`Show image ${index + 1}`}
+                  aria-pressed={item === image}
+                >
+                  <img src={item} alt='' className='w-full aspect-4/5 object-cover bg-gray-100' />
+                </button>
+              ))}
+            </div>
+          )}
+          <div className='flex-1 overflow-hidden rounded-2xl bg-gray-100'>
+            <img className='w-full aspect-4/5 object-cover' src={image} alt={product.name} />
           </div>
         </div>
 
         {/*---------Product details---------*/}
-        <div className='flex-1'>
-          <h1 className='font-medium text-2xl mt-2'>{product.name}</h1>
-          <p className='mt-5 text-3xl font-medium'>{currency}{product.price}</p>
-          <p className='mt-5 text-gray-500 md:w-4/5 whitespace-pre-line'>{product.description}</p>
+        <div className='md:sticky md:top-24'>
+          <p className='eyebrow'>{product.category} · {product.subCategory}</p>
+          <h1 className='font-display text-3xl sm:text-4xl leading-tight mt-2'>{product.name}</h1>
+          <p className='mt-4 text-2xl font-semibold'>{currency}{product.price}</p>
+          <p className='text-xs text-muted mt-1'>Including all taxes</p>
+          <p className='mt-6 text-gray-600 leading-relaxed whitespace-pre-line'>{product.description}</p>
 
-          <div className='flex flex-col gap-4 my-8'>
-            <p>Select Size</p>
-            <div className='flex flex-wrap gap-2'>
+          <div className='mt-8'>
+            <div className='flex items-baseline justify-between'>
+              <p className='text-sm font-semibold'>Select size</p>
+              {size && <p className='text-sm text-muted'>Size {size}</p>}
+            </div>
+            <div className='flex flex-wrap gap-2 mt-3'>
               {product.sizes.map((item) => (
                 <button
                   type='button'
@@ -78,71 +85,71 @@ function ProductView({ product }) {
                   disabled={item.stock === 0}
                   aria-pressed={item.size === size}
                   title={item.stock === 0 ? 'Sold out' : undefined}
-                  className={`min-w-12 border py-2 px-4 transition-colors ${
+                  className={`min-w-14 h-11 px-4 rounded-full border text-sm font-medium transition-colors ${
                     item.stock === 0
-                      ? 'bg-gray-50 border-gray-200 text-gray-400 line-through cursor-not-allowed'
+                      ? 'bg-transparent border-gray-200 text-gray-400 line-through cursor-not-allowed'
                       : item.size === size
-                        ? 'bg-black border-black text-white cursor-pointer'
-                        : 'bg-gray-100 border-gray-200 hover:border-black cursor-pointer'
+                        ? 'bg-ink border-ink text-paper cursor-pointer'
+                        : 'bg-white border-gray-300 hover:border-ink cursor-pointer'
                   }`}
                 >
                   {item.size}
                 </button>
               ))}
             </div>
-            <p className='text-sm min-h-5'>
+            <p className='text-sm min-h-5 mt-3'>
               {selectedStock > 0 && selectedStock <= LOW_STOCK && (
-                <span className='text-red-600'>Only {selectedStock} left in this size</span>
+                <span className='text-accent font-medium'>Only {selectedStock} left in this size</span>
               )}
               {!soldOut && product.sizes.some((item) => item.stock === 0) && !size && (
-                <span className='text-gray-400'>Crossed-out sizes are sold out</span>
+                <span className='text-muted'>Crossed-out sizes are sold out</span>
               )}
             </p>
           </div>
 
-          <div className='flex flex-wrap gap-3'>
+          <div className='flex gap-3 mt-4'>
             <button
               onClick={() => addToCart(product._id, size)}
               disabled={soldOut}
-              className='bg-black text-white py-3 px-8 text-sm active:bg-gray-700 cursor-pointer disabled:bg-gray-400 disabled:cursor-not-allowed'
+              className='btn btn-primary flex-1 py-3.5'
             >
-              {soldOut ? 'SOLD OUT' : 'ADD TO CART'}
+              {soldOut ? 'Sold out' : 'Add to cart'}
             </button>
             <button
               type='button'
               onClick={() => toggleWishlist(product._id)}
               aria-pressed={saved}
-              className='border border-gray-300 hover:border-black py-3 px-5 text-sm flex items-center gap-2 cursor-pointer'
+              className='btn btn-outline py-3.5'
             >
-              <HeartIcon filled={saved} className={`w-4 h-4 ${saved ? 'text-red-500' : ''}`} />
-              {saved ? 'SAVED' : 'WISHLIST'}
+              <HeartIcon filled={saved} className={`w-4 h-4 ${saved ? 'text-accent' : ''}`} />
+              {saved ? 'Saved' : 'Wishlist'}
             </button>
           </div>
 
-          <hr className='mt-8 sm:w-4/5' />
+          <ul className='mt-8 grid gap-3 text-sm'>
+            <li className='flex items-center gap-3'><TruckIcon className='w-5 h-5 text-accent' /> Cash on delivery available</li>
+            <li className='flex items-center gap-3'><ReturnIcon className='w-5 h-5 text-accent' /> Return within {RETURN_DAYS} days of delivery</li>
+            <li className='flex items-center gap-3'><ShieldIcon className='w-5 h-5 text-accent' /> Secure payment with card, UPI or wallet</li>
+          </ul>
 
-          <div className='text-sm text-gray-500 mt-5 flex flex-col gap-1'>
-            <p>100% original product.</p>
-            <p>Cash on delivery is available on this product.</p>
-            <p>Easy return and exchange policy within 10 days.</p>
-          </div>
+          {details.length > 0 && (
+            <details open className='mt-8 border-t border-line group'>
+              <summary className='flex items-center justify-between py-4 text-sm font-semibold cursor-pointer list-none'>
+                Product details
+                <span className='text-lg text-muted group-open:rotate-45 transition-transform' aria-hidden='true'>+</span>
+              </summary>
+              <dl className='grid grid-cols-[max-content_1fr] gap-x-8 gap-y-2.5 pb-4 text-sm'>
+                {details.map(([label, value]) => (
+                  <React.Fragment key={label}>
+                    <dt className='text-muted'>{label}</dt>
+                    <dd className='whitespace-pre-line'>{value}</dd>
+                  </React.Fragment>
+                ))}
+              </dl>
+            </details>
+          )}
         </div>
       </div>
-
-      {/*-----------Product details section-----------*/}
-      {details.length > 0 && (
-        <div className='mt-20'>
-          <p className='border border-b-0 inline-block px-5 py-3 text-sm font-medium'>Product details</p>
-          <dl className='grid grid-cols-[max-content_1fr] gap-x-8 gap-y-3 border px-6 py-6 text-sm text-gray-500'>
-            {details.map(([label, value]) => (
-              <React.Fragment key={label}>
-                <dt className='font-medium text-gray-700'>{label}</dt>
-                <dd className='whitespace-pre-line'>{value}</dd>
-              </React.Fragment>
-            ))}
-          </dl>
-        </div>
-      )}
 
       <RelatedProduct productId={product._id} category={product.category} subCategory={product.subCategory} />
     </div>
@@ -158,22 +165,22 @@ function Product() {
 
   if (!productsLoaded) {
     return (
-      <div className='border-t-2 pt-10 flex flex-col sm:flex-row gap-12 animate-pulse' aria-hidden='true'>
-        <div className='flex-1 bg-gray-200 aspect-[4/5]'></div>
-        <div className='flex-1 flex flex-col gap-4'>
-          <div className='h-7 bg-gray-200 w-3/4'></div>
-          <div className='h-8 bg-gray-200 w-1/4'></div>
-          <div className='h-20 bg-gray-200 w-4/5'></div>
+      <div className='pt-12 grid md:grid-cols-[1.15fr_1fr] gap-12 animate-pulse' aria-hidden='true'>
+        <div className='rounded-2xl bg-gray-200 aspect-4/5'></div>
+        <div className='flex flex-col gap-4'>
+          <div className='h-8 rounded bg-gray-200 w-3/4'></div>
+          <div className='h-7 rounded bg-gray-200 w-1/4'></div>
+          <div className='h-24 rounded bg-gray-200 w-full'></div>
         </div>
       </div>
     )
   }
 
   return (
-    <div className='border-t-2 py-24 text-center'>
-      <p className='text-2xl mb-3'>This product is no longer available</p>
-      <p className='text-gray-500 mb-8'>It may have been removed from the store.</p>
-      <Link to='/collection' className='bg-black text-white text-sm px-8 py-3'>BROWSE THE COLLECTION</Link>
+    <div className='py-24 text-center'>
+      <h1 className='font-display text-3xl mb-3'>This product is no longer available</h1>
+      <p className='text-muted mb-8'>It may have been removed from the store.</p>
+      <Link to='/collection' className='btn btn-primary'>Browse the shop</Link>
     </div>
   )
 }

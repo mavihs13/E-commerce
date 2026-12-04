@@ -6,6 +6,7 @@ import { ShopContext } from '../Context/ShopContext'
 import Title from '../Components/Title'
 import AddressFields from '../Components/AddressFields'
 import VerifyEmailNotice from '../Components/VerifyEmailNotice'
+import EmptyState from '../Components/EmptyState'
 import { EMPTY_ADDRESS, pickAddress, formatAddress } from '../utils/address'
 
 // Posts to the API with the login token; shows the server's error, if any.
@@ -26,8 +27,8 @@ const useAccountApi = () => {
 
 function Section({ title, children }) {
   return (
-    <section className='border px-5 py-5 sm:px-6'>
-      <h2 className='font-medium mb-4'>{title}</h2>
+    <section className='card p-5 sm:p-7'>
+      <h2 className='font-display text-xl mb-5'>{title}</h2>
       {children}
     </section>
   )
@@ -54,21 +55,21 @@ function AccountDetails() {
     <Section title='Account details'>
       <form onSubmit={save} className='flex flex-col gap-3 text-sm'>
         <label className='flex flex-col gap-1 sm:max-w-md'>
-          <span className='text-gray-500'>Name</span>
+          <span className='label'>Name</span>
           <div className='flex gap-2'>
-            <input value={name} onChange={(e) => setName(e.target.value)} className='border border-gray-300 rounded py-1.5 px-3 flex-1 min-w-0' autoComplete='name' required maxLength={100} />
-            <button disabled={saving || name.trim() === profile.name || !name.trim()} className='border border-black px-4 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed'>
+            <input value={name} onChange={(e) => setName(e.target.value)} className='field flex-1 min-w-0' autoComplete='name' required maxLength={100} />
+            <button disabled={saving || name.trim() === profile.name || !name.trim()} className='btn btn-outline btn-sm'>
               Save
             </button>
           </div>
         </label>
         <div className='flex flex-col gap-1'>
-          <span className='text-gray-500'>Email</span>
-          <p className='flex items-center gap-2 py-1.5'>
-            {profile.email}
+          <span className='label'>Email</span>
+          <p className='flex flex-wrap items-center gap-2 py-1.5'>
+            <span className='min-w-0 break-all'>{profile.email}</span>
             {profile.emailVerified
-              ? <span className='text-xs text-green-700 bg-green-50 px-2 py-0.5'>Confirmed</span>
-              : <span className='text-xs text-amber-800 bg-amber-50 px-2 py-0.5'>Not confirmed</span>}
+              ? <span className='text-xs font-medium text-green-800 bg-green-50 rounded-full px-2.5 py-0.5'>Confirmed</span>
+              : <span className='text-xs font-medium text-amber-800 bg-amber-50 rounded-full px-2.5 py-0.5'>Not confirmed</span>}
           </p>
         </div>
       </form>
@@ -119,18 +120,18 @@ function AddressBook() {
   return (
     <Section title='Saved addresses'>
       {addresses.length === 0 && editing !== 'new' && (
-        <p className='text-sm text-gray-500 mb-4'>No saved addresses yet. Save one here, or tick "Save this address" at checkout.</p>
+        <p className='text-sm text-muted mb-4'>No saved addresses yet. Save one here, or tick "Save this address" at checkout.</p>
       )}
 
       <div className='flex flex-col gap-3'>
         {addresses.map((address, index) => (
-          <div key={address._id} className='border border-gray-200 px-4 py-3 text-sm'>
+          <div key={address._id} className='rounded-xl border border-line px-4 py-4 text-sm'>
             {editing === address._id ? (
               <form onSubmit={save} className='flex flex-col gap-4'>
                 <AddressFields value={draft} onChange={(name, value) => setDraft((d) => ({ ...d, [name]: value }))} />
                 <div className='flex gap-2'>
-                  <button disabled={busy} className='bg-black text-white px-5 py-2 cursor-pointer disabled:bg-gray-500'>Save</button>
-                  <button type='button' onClick={() => setEditing(null)} className='border px-5 py-2 cursor-pointer'>Cancel</button>
+                  <button disabled={busy} className='btn btn-primary btn-sm'>Save</button>
+                  <button type='button' onClick={() => setEditing(null)} className='btn btn-outline btn-sm'>Cancel</button>
                 </div>
               </form>
             ) : (
@@ -138,17 +139,17 @@ function AddressBook() {
                 <div>
                   <p className='font-medium flex items-center gap-2'>
                     {address.firstName} {address.lastName}
-                    {index === 0 && <span className='text-xs font-normal bg-gray-100 px-2 py-0.5'>Default</span>}
+                    {index === 0 && <span className='text-[11px] font-semibold bg-accent-soft text-accent rounded-full px-2.5 py-0.5'>Default</span>}
                   </p>
                   <p className='text-gray-600'>{formatAddress(address)}</p>
-                  <p className='text-gray-500'>{address.phone} · {address.email}</p>
+                  <p className='text-muted'>{address.phone} · {address.email}</p>
                 </div>
-                <div className='flex gap-4 flex-shrink-0'>
+                <div className='flex gap-4 shrink-0'>
                   {index > 0 && (
-                    <button type='button' disabled={busy} onClick={() => run('/api/user/address/default', { id: address._id })} className='underline cursor-pointer'>Make default</button>
+                    <button type='button' disabled={busy} onClick={() => run('/api/user/address/default', { id: address._id })} className='link'>Make default</button>
                   )}
-                  <button type='button' onClick={() => startEditing(address)} className='underline cursor-pointer'>Edit</button>
-                  <button type='button' disabled={busy} onClick={() => remove(address)} className='underline cursor-pointer text-red-600'>Remove</button>
+                  <button type='button' onClick={() => startEditing(address)} className='link'>Edit</button>
+                  <button type='button' disabled={busy} onClick={() => remove(address)} className='link text-red-700'>Remove</button>
                 </div>
               </div>
             )}
@@ -157,17 +158,17 @@ function AddressBook() {
       </div>
 
       {editing === 'new' ? (
-        <form onSubmit={save} className='flex flex-col gap-4 mt-4 border border-gray-200 px-4 py-4 text-sm'>
-          <p className='font-medium'>New address</p>
+        <form onSubmit={save} className='flex flex-col gap-4 mt-4 rounded-xl border border-line px-4 py-5 text-sm'>
+          <p className='font-semibold'>New address</p>
           <AddressFields value={draft} onChange={(name, value) => setDraft((d) => ({ ...d, [name]: value }))} />
           <div className='flex gap-2'>
-            <button disabled={busy} className='bg-black text-white px-5 py-2 cursor-pointer disabled:bg-gray-500'>Save address</button>
-            <button type='button' onClick={() => setEditing(null)} className='border px-5 py-2 cursor-pointer'>Cancel</button>
+            <button disabled={busy} className='btn btn-primary btn-sm'>Save address</button>
+            <button type='button' onClick={() => setEditing(null)} className='btn btn-outline btn-sm'>Cancel</button>
           </div>
         </form>
       ) : (
         addresses.length < 10 && (
-          <button type='button' onClick={() => startEditing(null)} className='mt-4 text-sm border border-black px-4 py-2 cursor-pointer hover:bg-black hover:text-white'>
+          <button type='button' onClick={() => startEditing(null)} className='mt-4 btn btn-outline btn-sm'>
             + Add an address
           </button>
         )
@@ -201,7 +202,7 @@ function ChangePassword() {
     setSaving(false)
   }
 
-  const input = 'border border-gray-300 rounded py-1.5 px-3 w-full'
+  const input = 'field'
 
   return (
     <Section title='Change password'>
@@ -209,10 +210,10 @@ function ChangePassword() {
         <input type='password' value={fields.currentPassword} onChange={set('currentPassword')} className={input} placeholder='Current password' aria-label='Current password' autoComplete='current-password' required />
         <input type='password' value={fields.newPassword} onChange={set('newPassword')} className={input} placeholder='New password (at least 6 characters)' aria-label='New password' autoComplete='new-password' minLength={6} required />
         <input type='password' value={fields.confirm} onChange={set('confirm')} className={input} placeholder='Type the new password again' aria-label='Confirm new password' autoComplete='new-password' minLength={6} required />
-        <button disabled={saving} className='self-start bg-black text-white px-5 py-2 cursor-pointer disabled:bg-gray-500'>
+        <button disabled={saving} className='self-start btn btn-primary'>
           {saving ? 'Saving…' : 'Change password'}
         </button>
-        <Link to='/forgot-password' className='text-gray-500 underline self-start'>Forgot your current password?</Link>
+        <Link to='/forgot-password' className='text-muted link self-start text-sm'>Forgot your current password?</Link>
       </form>
     </Section>
   )
@@ -221,52 +222,48 @@ function ChangePassword() {
 function Profile() {
   const { token, profile, logout, wishlist } = useContext(ShopContext)
 
-  const heading = (
-    <div className='text-2xl mb-6'>
-      <Title text1={'MY'} text2={'ACCOUNT'} />
-    </div>
-  )
-
   if (!token) {
     return (
-      <div className='border-t pt-16'>
-        {heading}
-        <div className='py-20 text-center'>
-          <p className='text-gray-500 mb-8'>Log in to see your account.</p>
-          <Link to='/login' state={{ from: '/profile' }} className='bg-black text-white text-sm px-8 py-3'>LOG IN</Link>
-        </div>
+      <div className='pt-10'>
+        <Title as='h1' size='page' title='My account' />
+        <EmptyState title='Welcome' text='Log in to see your account.'>
+          <Link to='/login' state={{ from: '/profile' }} className='btn btn-primary'>Log in</Link>
+        </EmptyState>
       </div>
     )
   }
 
   if (!profile) {
     return (
-      <div className='border-t pt-16'>
-        {heading}
-        <p className='py-20 text-center text-gray-500'>Loading your account…</p>
+      <div className='pt-10'>
+        <Title as='h1' size='page' title='My account' />
+        <p className='py-20 text-center text-muted'>Loading your account…</p>
       </div>
     )
   }
 
-  return (
-    <div className='border-t pt-16 pb-10'>
-      {heading}
-      <VerifyEmailNotice className='mb-6' />
+  const navLink = 'flex items-center justify-between px-5 py-3.5 hover:bg-gray-50 transition-colors'
 
-      <div className='grid gap-6 lg:grid-cols-[1fr_18rem] items-start'>
+  return (
+    <div className='pt-10'>
+      <Title as='h1' size='page' eyebrow='My account' title={`Hello, ${profile.name.split(' ')[0]}`} />
+      <VerifyEmailNotice className='mt-6' />
+
+      <div className='mt-8 grid gap-6 lg:grid-cols-[16rem_1fr] items-start'>
+        <nav className='card overflow-hidden text-sm flex flex-col divide-y divide-line lg:sticky lg:top-24' aria-label='Account'>
+          <Link to='/orders' className={navLink}>My orders <span aria-hidden='true'>→</span></Link>
+          <Link to='/wishlist' className={navLink}>
+            <span>Wishlist {wishlist.length > 0 && <span className='text-muted'>({wishlist.length})</span>}</span>
+            <span aria-hidden='true'>→</span>
+          </Link>
+          <button type='button' onClick={logout} className={`${navLink} text-left cursor-pointer text-muted`}>Log out</button>
+        </nav>
+
         <div className='flex flex-col gap-6 min-w-0'>
           <AccountDetails />
           <AddressBook />
           <ChangePassword />
         </div>
-
-        <nav className='border text-sm flex flex-col' aria-label='Account'>
-          <Link to='/orders' className='px-5 py-3 border-b hover:bg-gray-50'>My orders</Link>
-          <Link to='/wishlist' className='px-5 py-3 border-b hover:bg-gray-50'>
-            Wishlist {wishlist.length > 0 && <span className='text-gray-500'>({wishlist.length})</span>}
-          </Link>
-          <button type='button' onClick={logout} className='px-5 py-3 text-left hover:bg-gray-50 cursor-pointer'>Log out</button>
-        </nav>
       </div>
     </div>
   )

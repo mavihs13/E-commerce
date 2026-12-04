@@ -11,7 +11,7 @@ function StockList({ sizes }) {
   return (
     <span className='flex flex-wrap gap-x-2'>
       {sizes.map((entry) => (
-        <span key={entry.size} className={entry.stock === 0 ? 'text-red-600 font-semibold' : entry.stock <= 5 ? 'text-amber-600' : ''}>
+        <span key={entry.size} className={entry.stock === 0 ? 'text-red-600 font-semibold' : entry.stock <= 5 ? 'text-amber-700' : ''}>
           {entry.size}: {entry.stock}
         </span>
       ))}
@@ -76,9 +76,9 @@ const List = ({ token }) => {
   return (
     <>
       <div className='flex flex-wrap items-center justify-between gap-3 mb-4'>
-        <p className='text-lg'>
+        <h1 className='text-lg'>
           Products <span className='text-sm text-gray-500'>{loading ? '' : `(${result.total})`}</span>
-        </p>
+        </h1>
         <div className='flex flex-wrap gap-2'>
           <input
             type='search'

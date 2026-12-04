@@ -24,9 +24,9 @@ function VerifyEmailNotice({ className = '' }) {
   }
 
   return (
-    <div className={`border border-amber-300 bg-amber-50 text-amber-900 text-sm px-4 py-3 flex flex-wrap items-center justify-between gap-3 ${className}`} role='status'>
+    <div className={`rounded-xl border border-amber-200 bg-amber-50 text-amber-900 text-sm px-4 py-3 flex flex-wrap items-center justify-between gap-3 ${className}`} role='status'>
       <p>Confirm your email to place orders. We sent a link to <b>{profile.email}</b>.</p>
-      <button type='button' onClick={resend} disabled={sending} className='underline cursor-pointer disabled:opacity-50'>
+      <button type='button' onClick={resend} disabled={sending} className='link font-semibold disabled:opacity-50'>
         {sending ? 'Sending…' : 'Send the link again'}
       </button>
     </div>

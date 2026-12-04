@@ -1,49 +1,48 @@
 import React from 'react'
-import { assets } from '../assets/assets'
+import { Link } from 'react-router-dom'
+import { Wordmark } from './Navbar'
+import { CONTACT } from '../utils/store'
+
+const COLUMNS = [
+  ['Shop', [['/collection?category=Women', 'Women'], ['/collection?category=Men', 'Men'], ['/collection?category=Kids', 'Kids'], ['/collection', 'Everything']]],
+  ['Help', [['/orders', 'Track an order'], ['/orders', 'Returns'], ['/contact', 'Contact us']]],
+  ['Company', [['/about', 'About us'], ['/profile', 'My account'], ['/wishlist', 'Wishlist']]],
+]
 
 function Footer() {
   return (
-    <div>
-        <div className='flex flex-col sm:grid grid-cols-[3fr_1fr_1fr] gap-14 my-10 mt-40 text-sm'>
-          <div>
-            <img src={assets.logo} className='mb-5 w-32'/>
-            <p className='w-full md:w-2/3 text-gray-600'>
-                Cool Cloths brings you stylish, high-quality fashion for every occasion. We are dedicated to offering trendy designs, comfort, and value while providing a seamless shopping experience for all our customers.
-            </p>
+    <footer className='mt-24 bg-sand/70 border-t border-line'>
+      <div className='page py-14 grid gap-10 md:grid-cols-[1.6fr_1fr_1fr_1fr]'>
+        <div className='max-w-sm'>
+          <Wordmark />
+          <p className='mt-4 text-sm text-muted leading-relaxed'>
+            Everyday clothing for women, men and kids, chosen for comfort and made to last.
+          </p>
+          <div className='mt-5 text-sm flex flex-col items-start'>
+            <a href={`tel:${CONTACT.phoneHref}`} className='py-1 hover:underline'>{CONTACT.phone}</a>
+            <a href={`mailto:${CONTACT.email}`} className='py-1 hover:underline'>{CONTACT.email}</a>
           </div>
-
-          <div>
-            <p className='text-xl font-medium mb-5'>COMPANY</p>
-            <ul className='flex flex-col gap-1 text-gray-600'>
-                <li>Home</li>
-                <li>About Us</li>
-                <li>Delivery</li>
-                <li>Privacy Policy</li>
-            </ul>
-          </div>
-
-          <div>
-            <p className='text-xl font-medium mb-5'>
-                GET IN TOUCH
-            </p>
-            <ul className='flex flex-col gap-1 text-gray-600'>
-                <li>+1 234 567 8900</li>
-                <li>contact@zcollections.com</li>
-            </ul>
-          </div>
- 
-
         </div>
 
-        <div>
-            <hr/>
-            <p className='py-5 text-center'> Copyright © 2024 Z-Collections . All rights reserved.</p>
+        {COLUMNS.map(([heading, links]) => (
+          <div key={heading}>
+            <p className='text-xs font-semibold uppercase tracking-[0.16em] text-muted mb-4'>{heading}</p>
+            <ul className='flex flex-col gap-2.5 text-sm'>
+              {links.map(([to, label]) => (
+                <li key={label}><Link to={to} className='hover:text-accent transition-colors'>{label}</Link></li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
 
-        </div>
-
-
-
-    </div>
+      <div className='border-t border-line'>
+        <p className='page py-5 text-xs text-muted flex flex-wrap justify-between gap-2'>
+          <span>© {new Date().getFullYear()} Z-Collections. All rights reserved.</span>
+          <span>Prices in Indian rupees, including taxes.</span>
+        </p>
+      </div>
+    </footer>
   )
 }
 

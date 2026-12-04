@@ -239,9 +239,9 @@ const Orders = ({ token }) => {
   return (
     <div>
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-        <p className="text-lg">
+        <h1 className="text-lg">
           Orders <span className="text-sm text-gray-500">{loading ? "" : `(${orders.length})`}</span>
-        </p>
+        </h1>
         <div className="flex flex-wrap gap-2 text-sm" role="group" aria-label="Show orders">
           {Object.entries(FILTERS).map(([key, { label }]) => (
             <button

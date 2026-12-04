@@ -1,36 +1,31 @@
 import React, { useContext } from 'react'
+import { Link } from 'react-router-dom'
 import { ShopContext } from '../Context/ShopContext'
 import Title from './Title'
-import ProductItem, { ProductSkeletons } from './ProductItem'
+import ProductItem, { ProductGrid, ProductSkeletons } from './ProductItem'
 import { isSoldOut } from '../utils/product'
+import { ArrowRightIcon } from './Icons'
 
 const LatestCollection = () => {
   const { products, productsLoaded } = useContext(ShopContext)
-  const latestProducts = products.slice(0, 10)
+  const latestProducts = products.slice(0, 8)
 
   return (
-    <div className='my-10'>
-      <div className='text-center py-8 text-3xl'>
-        <Title text1={'LATEST'} text2={'COLLECTION'} />
-        <p className='w-3/4 m-auto text-xs sm:text-sm md:text-base text-gray-600'>
-          Explore our latest collection of stylish, comfortable, and trend-setting fashion essentials.
-        </p>
+    <section className='mt-20'>
+      <div className='flex flex-wrap items-end justify-between gap-4 mb-8'>
+        <Title eyebrow='Just in' title='Latest arrivals' subtitle='New styles added to the shop this season.' />
+        <Link to='/collection?sort=newest' className='btn btn-outline btn-sm'>
+          View all <ArrowRightIcon className='w-3.5 h-3.5' />
+        </Link>
       </div>
 
-      <div className='grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 gap-y-6'>
-        {!productsLoaded && <ProductSkeletons count={10} />}
+      <ProductGrid>
+        {!productsLoaded && <ProductSkeletons count={8} />}
         {latestProducts.map((item) => (
-          <ProductItem
-            key={item._id}
-            id={item._id}
-            image={item.image}
-            name={item.name}
-            price={item.price}
-            soldOut={isSoldOut(item)}
-          />
+          <ProductItem key={item._id} id={item._id} image={item.image} name={item.name} price={item.price} soldOut={isSoldOut(item)} />
         ))}
-      </div>
-    </div>
+      </ProductGrid>
+    </section>
   )
 }
 

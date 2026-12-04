@@ -24,7 +24,12 @@ function Add({ token }) {
     }
   };
 
-  return <ProductForm key={formKey} submitLabel="ADD" onSubmit={addProduct} />;
+  return (
+    <>
+      <h1 className="mb-4 text-lg">Add product</h1>
+      <ProductForm key={formKey} submitLabel="ADD" onSubmit={addProduct} />
+    </>
+  );
 }
 
 export default Add;

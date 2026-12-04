@@ -1,26 +1,26 @@
 import React from 'react'
-import { assets } from '../assets/assets'
+import { ChatIcon, ReturnIcon, ShieldIcon, TruckIcon } from './Icons'
+
+const POINTS = [
+  [TruckIcon, 'Delivered to your door', 'Track every step, from packing to your doorstep.'],
+  [ReturnIcon, '7-day returns', 'Changed your mind? Ask for a return from your orders page.'],
+  [ShieldIcon, 'Pay your way', 'Card, UPI and wallets, or cash when it arrives.'],
+  [ChatIcon, 'Real people to help', 'Write or call us and we reply within a working day.'],
+]
 
 function OurPolicy() {
   return (
-    <div className='flex flex-col sm:flex-row justify-around gap-12 sm:gap-2 text-center py-20 text-xs sm:text-base text-gray-700'>
-      <div>
-        <img src={assets.exchange_icon} alt="exchange" className='w-12  mx-auto mb-5' />
-        <p className='font-semibold'>Easy Exchange Policy</p>
-        <p className='text-gray-400'>We offer a hassle-free exchange policy for all our products.</p>
-      </div>
-      <div>
-        <img src={assets.quality_icon} alt="exchange" className='w-12  mx-auto mb-5' />
-        <p className='font-semibold'>7 Days Return Policy</p>
-        <p className='text-gray-400'>We provide 7 days free return policy for all our products.</p>
-      </div>
-      <div>
-        <img src={assets.support_img} alt="exchange" className='w-12  mx-auto mb-5' />
-        <p className='font-semibold'>Best Customer Support</p>
-        <p className='text-gray-400'>We provide 24/7 customer support.</p>
-      </div>
-
-    </div>
+    <section className='mt-20 grid gap-px overflow-hidden rounded-2xl border border-line bg-line sm:grid-cols-2 lg:grid-cols-4'>
+      {POINTS.map(([Icon, title, text]) => (
+        <div key={title} className='bg-paper p-6 flex flex-col gap-3'>
+          <span className='w-10 h-10 rounded-full bg-accent-soft text-accent flex items-center justify-center'>
+            <Icon className='w-5 h-5' />
+          </span>
+          <p className='font-semibold text-sm'>{title}</p>
+          <p className='text-sm text-muted leading-relaxed'>{text}</p>
+        </div>
+      ))}
+    </section>
   )
 }
 

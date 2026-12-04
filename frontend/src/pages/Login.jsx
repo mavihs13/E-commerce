@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { ShopContext } from '../Context/ShopContext';
 import axios from 'axios';
 import { toast } from 'react-toastify';
+import AuthCard, { AuthField } from '../Components/AuthCard'
 
 function Login() {
   const [currentState , setCurrentState] = useState('Login');
@@ -49,38 +50,39 @@ function Login() {
   },[token])
 
   return (
-    <form onSubmit={onSubmitHandler} className='flex flex-col items-center w-[90%] sm:max-w-96 m-auto mt-14 gap-4 text-gray-800'>
-      <div className='inline-flex items-center gap-2 mb-2 mt-10'>
-        <h1 className='prata-regular text-3xl'>{currentState}</h1>
-        <hr className='border-none h-[1.5px] w-8 bg-gray-800' />
-      </div>
-      {signingUp && (
-        <input onChange={(e)=>setName(e.target.value)} value={name} type="text" className='w-full px-3 py-2 border border-gray-800' placeholder='Name' aria-label='Name' autoComplete='name' required />
-      )}
-
-      <input onChange={(e)=>setEmail(e.target.value)} value={email} type="email" className='w-full px-3 py-2 border border-gray-800' placeholder='Email' aria-label='Email' autoComplete='email' required />
-
-      <input
-        onChange={(e)=>setPassword(e.target.value)}
-        value={password}
-        type="password"
-        className='w-full px-3 py-2 border border-gray-800'
-        placeholder={signingUp ? 'Password (at least 6 characters)' : 'Password'}
-        aria-label='Password'
-        autoComplete={signingUp ? 'new-password' : 'current-password'}
-        minLength={signingUp ? 6 : undefined}
-        required
-      />
-      <div className='w-full flex justify-between text-sm mt-[-8px]'>
-        <Link to='/forgot-password' state={{ email }} className='hover:underline'>Forgot your password?</Link>
-        <button type='button' onClick={()=>setCurrentState(signingUp ? 'Login' : 'Sign Up')} className='cursor-pointer hover:underline'>
-          {signingUp ? 'Login here' : 'Create account'}
+    <AuthCard
+      eyebrow={signingUp ? 'Join us' : 'Welcome back'}
+      title={signingUp ? 'Create your account' : 'Sign in'}
+      subtitle={signingUp ? 'Save addresses, keep a wishlist and follow your orders.' : 'Sign in to see your orders and saved items.'}
+    >
+      <form onSubmit={onSubmitHandler} className='flex flex-col gap-4'>
+        {signingUp && (
+          <AuthField label='Name' onChange={(e)=>setName(e.target.value)} value={name} type='text' autoComplete='name' />
+        )}
+        <AuthField label='Email' onChange={(e)=>setEmail(e.target.value)} value={email} type='email' autoComplete='email' />
+        <AuthField
+          label='Password'
+          onChange={(e)=>setPassword(e.target.value)}
+          value={password}
+          type='password'
+          placeholder={signingUp ? 'At least 6 characters' : undefined}
+          autoComplete={signingUp ? 'new-password' : 'current-password'}
+          minLength={signingUp ? 6 : undefined}
+        />
+        {!signingUp && (
+          <Link to='/forgot-password' state={{ email }} className='self-end -mt-1 text-sm link'>Forgot your password?</Link>
+        )}
+        <button disabled={submitting} className='btn btn-primary w-full mt-2 py-3.5'>
+          {submitting ? 'Please wait…' : signingUp ? 'Sign up' : 'Sign in'}
         </button>
-      </div>
-      <button disabled={submitting} className='bg-black text-white font-light px-8 py-2 mt-4 cursor-pointer disabled:bg-gray-500'>
-        {submitting ? 'Please wait…' : signingUp ? 'Sign Up' : 'Sign In'}
-      </button>
-    </form>
+      </form>
+      <p className='mt-6 pt-6 border-t border-line text-sm text-center text-muted'>
+        {signingUp ? 'Already have an account? ' : 'New to Z-Collections? '}
+        <button type='button' onClick={()=>setCurrentState(signingUp ? 'Login' : 'Sign Up')} className='link text-ink font-semibold'>
+          {signingUp ? 'Log in here' : 'Create account'}
+        </button>
+      </p>
+    </AuthCard>
   )
 }
 

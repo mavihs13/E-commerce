@@ -106,7 +106,7 @@ function ProductForm({ product, submitLabel, onSubmit }) {
   return (
     <form onSubmit={onSubmitHandler} className="flex flex-col w-full items-start gap-3 ">
       <div>
-        <p className="mb-2">Images <span className="text-xs text-gray-400">(click to choose or replace, × to remove)</span></p>
+        <p className="mb-2">Images <span className="text-xs text-gray-500">(click to choose or replace, × to remove)</span></p>
 
         <div className="flex gap-2 ">
           {slots.map((slot, index) => (
@@ -170,7 +170,7 @@ function ProductForm({ product, submitLabel, onSubmit }) {
       <div className="flex flex-col sm:flex-row gap-2 w-full sm:gap-8">
         <div>
           <p className="mb-2">Product category</p>
-          <select onChange={setValue("category")} value={values.category} className="w-full px-3 py-2 ">
+          <select aria-label="Product category" onChange={setValue("category")} value={values.category} className="w-full px-3 py-2 ">
             <option value="Men">Men</option>
             <option value="Women">Women</option>
             <option value="Kids">Kids</option>
@@ -179,7 +179,7 @@ function ProductForm({ product, submitLabel, onSubmit }) {
 
         <div>
           <p className="mb-2">Sub category</p>
-          <select onChange={setValue("subCategory")} value={values.subCategory} className="w-full px-3 py-2">
+          <select aria-label="Sub category" onChange={setValue("subCategory")} value={values.subCategory} className="w-full px-3 py-2">
             <option value="Topwear">Topwear</option>
             <option value="Bottomwear">Bottomwear</option>
             <option value="Winterwear">Winterwear</option>
@@ -232,13 +232,13 @@ function ProductForm({ product, submitLabel, onSubmit }) {
             );
           })}
         </div>
-        <p className="text-xs text-gray-400 mt-1">Click the sizes it comes in, then enter how many of each are in stock.</p>
+        <p className="text-xs text-gray-500 mt-1">Click the sizes it comes in, then enter how many of each are in stock.</p>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full max-w-[500px]">
         {DETAIL_FIELDS.map(([key, label, placeholder]) => (
           <div key={key}>
-            <p className="mb-2">{label} <span className="text-xs text-gray-400">(optional)</span></p>
+            <p className="mb-2">{label} <span className="text-xs text-gray-500">(optional)</span></p>
             <input
               onChange={setValue(key)}
               value={values[key]}
@@ -251,7 +251,7 @@ function ProductForm({ product, submitLabel, onSubmit }) {
       </div>
 
       <div className="w-full">
-        <p className="mb-2">Care instructions <span className="text-xs text-gray-400">(optional)</span></p>
+        <p className="mb-2">Care instructions <span className="text-xs text-gray-500">(optional)</span></p>
         <textarea
           onChange={setValue("care")}
           value={values.care}
