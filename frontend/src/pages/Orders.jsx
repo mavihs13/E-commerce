@@ -200,7 +200,11 @@ function OrderActions({ order, onChanged }) {
   )
 }
 
+// Orders whose items reached the customer, so they can review them
+const RECEIVED = ['Delivered', 'Return requested', 'Returned']
+
 function OrderCard({ order, currency, onChanged }) {
+  const received = RECEIVED.includes(order.status)
   return (
     <article className='card overflow-hidden text-gray-700'>
       <header className='flex flex-wrap items-start justify-between gap-x-6 gap-y-2 px-4 sm:px-6 py-3.5 bg-gray-50 border-b border-line text-sm'>
@@ -208,6 +212,9 @@ function OrderCard({ order, currency, onChanged }) {
           <p><span className='text-muted'>Order</span> <span className='font-semibold text-ink'>#{orderNumber(order)}</span></p>
           <p><span className='text-muted'>Placed</span> {formatDate(order.date)}</p>
           <p><span className='text-muted'>Total</span> {currency}{Number(order.amount).toLocaleString('en-IN')}</p>
+          {order.discount > 0 && (
+            <p className='text-accent'>Saved {currency}{Number(order.discount).toLocaleString('en-IN')} with {order.couponCode}</p>
+          )}
           <p className='text-muted'>{paymentLabel(order)}</p>
         </div>
         <span className={`text-xs font-semibold rounded-full px-2.5 py-1 ${STATUS_BADGES[order.status] || STATUS_BADGES['Order Placed']}`}>{order.status}</span>
@@ -225,6 +232,11 @@ function OrderCard({ order, currency, onChanged }) {
                 <p className='text-muted mt-1'>
                   {currency}{item.price} · Size {item.size} · Qty {item.quantity}
                 </p>
+                {received && (
+                  <Link to={`/product/${item._id}#write-review`} className='inline-block mt-1.5 py-1 text-sm font-medium text-accent hover:underline underline-offset-4'>
+                    Write a review
+                  </Link>
+                )}
               </div>
             </li>
           ))}

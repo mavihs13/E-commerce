@@ -5,6 +5,7 @@ import Add from './pages/Add'
 import List from './pages/List'
 import Orders from './pages/Orders'
 import Edit from './pages/Edit'
+import Coupons from './pages/Coupons'
 import Login from './components/Login'
 import { ToastContainer } from 'react-toastify';
 import axios from 'axios'
@@ -46,6 +47,7 @@ const App = () => {
               <Route path='/List' element={<List token={token} />} />
               <Route path='/Orders' element={<Orders token={token}/>} />
               <Route path='/edit/:id' element={<Edit token={token}/>} />
+              <Route path='/coupons' element={<Coupons token={token}/>} />
               {/* The home address and unknown ones open the orders */}
               <Route path='*' element={<Navigate to='/orders' replace />} />
             </Routes>

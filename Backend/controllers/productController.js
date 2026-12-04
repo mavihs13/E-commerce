@@ -1,6 +1,9 @@
 import {v2 as cloudinary} from "cloudinary";
+import mongoose from "mongoose";
 import productModel from "../models/productModel.js";
 import orderModel from "../models/orderModel.js";
+import reviewModel from "../models/reviewModel.js";
+import { CANCELLED } from "../utils/orderStatus.js";
 import { getPublicIdFromUrl } from "../utils/cloudinaryImage.js";
 
 const IMAGE_SLOTS = ["image1", "image2", "image3", "image4"];
@@ -130,6 +133,8 @@ const SORTS = {
     newest: { date: -1, _id: -1 },
     "price-asc": { price: 1, _id: 1 },
     "price-desc": { price: -1, _id: 1 },
+    // Best rated first; among equal ratings, the one with more reviews
+    rating: { ratingAvg: -1, ratingCount: -1, _id: 1 },
 };
 
 //function for list product
@@ -237,6 +242,7 @@ const productFilters = async (req, res) => {
         if (!product) {
             return res.json({success:false,message:"product not found"})
         }
+        await reviewModel.deleteMany({ productId: product._id })
 
         // Past orders link to the product's images, so they're only deleted when no order uses them.
         // Older orders store the product id as a string, newer ones as an ObjectId.
@@ -270,4 +276,55 @@ const productFilters = async (req, res) => {
 
  }
 
- export {listProducts,addProduct,updateProduct,removeProduct,singleproduct,productFilters};
+ // Products most often in the same orders as this one, most orders first.
+ // Only orders that went ahead count: cancelled ones and unpaid online ones are left out.
+ // Answers with product ids; the store already has the products themselves.
+ const TOGETHER_LIMIT = 4
+ // The most recent orders of the product to look through
+ const TOGETHER_ORDERS = 500
+
+ const boughtTogether = async(req,res)=>{
+    try {
+        const { productId } = req.query;
+        const _id = new mongoose.Types.ObjectId(productId);
+        // Older orders store the product id as a string, newer ones as an ObjectId
+        const ids = [_id, productId];
+
+        const rows = await orderModel.aggregate([
+            {
+                $match: {
+                    "items._id": { $in: ids },
+                    status: { $ne: CANCELLED },
+                    $or: [{ payment: true }, { paymentMethod: "COD" }],
+                },
+            },
+            { $sort: { date: -1 } },
+            { $limit: TOGETHER_ORDERS },
+            { $unwind: "$items" },
+            { $match: { "items._id": { $nin: ids } } },
+            // The same product in two sizes in one order counts once
+            { $group: { _id: { $toString: "$items._id" }, orders: { $addToSet: "$_id" } } },
+            { $project: { count: { $size: "$orders" } } },
+            { $sort: { count: -1, _id: 1 } },
+            { $limit: TOGETHER_LIMIT * 3 },
+        ]);
+
+        // Leave out products since removed from the store or sold out in every size
+        const available = await productModel.find(
+            { _id: { $in: rows.map((row) => row._id).filter((id) => mongoose.isValidObjectId(id)) }, "sizes.stock": { $gt: 0 } },
+            { _id: 1 },
+        );
+        const availableIds = new Set(available.map((product) => String(product._id)));
+        const products = rows
+            .filter((row) => availableIds.has(row._id))
+            .slice(0, TOGETHER_LIMIT)
+            .map((row) => ({ productId: row._id, orders: row.count }));
+
+        res.json({ success: true, products });
+    } catch (error) {
+        console.log(error);
+        res.json({ success: false, message: error.message });
+    }
+ }
+
+ export {listProducts,addProduct,updateProduct,removeProduct,singleproduct,productFilters,boughtTogether};

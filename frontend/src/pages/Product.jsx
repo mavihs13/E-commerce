@@ -1,4 +1,4 @@
-import React, { useContext, useState } from 'react'
+import React, { useContext, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ShopContext } from '../Context/ShopContext'
 import RelatedProduct from '../Components/RelatedProduct'
@@ -6,6 +6,13 @@ import { isSoldOut } from '../utils/product'
 import { RETURN_DAYS } from '../utils/store'
 import HeartIcon from '../Components/HeartIcon'
 import { ReturnIcon, ShieldIcon, TruckIcon } from '../Components/Icons'
+import { Stars } from '../Components/Stars'
+import SizeGuide from '../Components/SizeGuide'
+import Reviews from '../Components/Reviews'
+import BoughtTogether from '../Components/BoughtTogether'
+import RecentlyViewed from '../Components/RecentlyViewed'
+import { rememberViewed } from '../utils/recentlyViewed'
+import { fitVerdict } from '../utils/sizeGuide'
 
 // Shown with "Only N left" when this few or fewer remain
 const LOW_STOCK = 5
@@ -19,10 +26,28 @@ const DETAILS = [
 ]
 
 function ProductView({ product }) {
-  const { currency, addToCart, wishlist, toggleWishlist } = useContext(ShopContext)
+  const { currency, addToCart, wishlist, toggleWishlist, updateProduct } = useContext(ShopContext)
   const saved = wishlist.includes(product._id)
   const [image, setImage] = useState(product.image[0])
   const [size, setSize] = useState('')
+  // Review totals, once the reviews load: rating, count and how the size felt
+  const [summary, setSummary] = useState(null)
+
+  useEffect(() => {
+    rememberViewed(product._id)
+  }, [product._id])
+
+  // Keep the product's rating in step with its reviews, e.g. after the shopper posts one
+  const onSummary = (next) => {
+    setSummary(next)
+    if (next.average !== (product.ratingAvg ?? 0) || next.count !== (product.ratingCount ?? 0)) {
+      updateProduct(product._id, { ratingAvg: next.average, ratingCount: next.count })
+    }
+  }
+
+  const rating = summary?.average ?? product.ratingAvg ?? 0
+  const reviewCount = summary?.count ?? product.ratingCount ?? 0
+  const fit = fitVerdict(summary?.fit)
 
   const selectedStock = size ? product.sizes.find((item) => item.size === size)?.stock ?? 0 : 0
   const soldOut = isSoldOut(product)
@@ -67,15 +92,32 @@ function ProductView({ product }) {
         <div className='md:sticky md:top-24'>
           <p className='eyebrow'>{product.category} · {product.subCategory}</p>
           <h1 className='font-display text-3xl sm:text-4xl leading-tight mt-2'>{product.name}</h1>
+          {reviewCount > 0 && (
+            <a href='#reviews' className='inline-flex items-center gap-2 mt-3 text-sm group'>
+              <Stars value={rating} className='w-4 h-4' />
+              <span className='font-semibold'>{rating.toFixed(1)}</span>
+              <span className='text-muted group-hover:text-ink underline underline-offset-4 decoration-gray-300'>
+                {reviewCount} review{reviewCount === 1 ? '' : 's'}
+              </span>
+            </a>
+          )}
           <p className='mt-4 text-2xl font-semibold'>{currency}{product.price}</p>
           <p className='text-xs text-muted mt-1'>Including all taxes</p>
           <p className='mt-6 text-gray-600 leading-relaxed whitespace-pre-line'>{product.description}</p>
 
           <div className='mt-8'>
-            <div className='flex items-baseline justify-between'>
-              <p className='text-sm font-semibold'>Select size</p>
-              {size && <p className='text-sm text-muted'>Size {size}</p>}
+            <div className='flex items-baseline justify-between gap-4'>
+              <p className='text-sm font-semibold'>
+                Select size{size && <span className='font-normal text-muted'> · {size}</span>}
+              </p>
+              <SizeGuide product={product} fit={summary?.fit} />
             </div>
+            {fit && (
+              <p className='text-sm mt-1'>
+                <span className='text-muted'>Fit:</span> {fit.text}{' '}
+                <span className='text-muted'>({fit.count} of {fit.total} reviewer{fit.total === 1 ? '' : 's'})</span>
+              </p>
+            )}
             <div className='flex flex-wrap gap-2 mt-3'>
               {product.sizes.map((item) => (
                 <button
@@ -129,7 +171,7 @@ function ProductView({ product }) {
           <ul className='mt-8 grid gap-3 text-sm'>
             <li className='flex items-center gap-3'><TruckIcon className='w-5 h-5 text-accent' /> Cash on delivery available</li>
             <li className='flex items-center gap-3'><ReturnIcon className='w-5 h-5 text-accent' /> Return within {RETURN_DAYS} days of delivery</li>
-            <li className='flex items-center gap-3'><ShieldIcon className='w-5 h-5 text-accent' /> Secure payment with card, UPI or wallet</li>
+            <li className='flex items-center gap-3'><ShieldIcon className='w-5 h-5 text-accent' /> Pay securely by UPI, card or net banking</li>
           </ul>
 
           {details.length > 0 && (
@@ -151,7 +193,10 @@ function ProductView({ product }) {
         </div>
       </div>
 
+      <BoughtTogether productId={product._id} />
+      <Reviews productId={product._id} onSummary={onSummary} />
       <RelatedProduct productId={product._id} category={product.category} subCategory={product.subCategory} />
+      <RecentlyViewed excludeId={product._id} />
     </div>
   )
 }

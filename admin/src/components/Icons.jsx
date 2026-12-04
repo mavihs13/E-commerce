@@ -20,6 +20,10 @@ export const PlusIcon = (props) => (
   <Icon {...props}><path d='M12 5v14M5 12h14' /></Icon>
 )
 
+export const TagIcon = (props) => (
+  <Icon {...props}><path d='M3.5 12.1V4.5a1 1 0 0 1 1-1h7.6a1 1 0 0 1 .7.3l7.7 7.7a1 1 0 0 1 0 1.4l-7.6 7.6a1 1 0 0 1-1.4 0l-7.7-7.7a1 1 0 0 1-.3-.7Z' /><circle cx='8' cy='8' r='1.4' /></Icon>
+)
+
 export const LogoutIcon = (props) => (
   <Icon {...props}><path d='M14 4.5H6.5v15H14' /><path d='M10.5 12h9M16.5 8.5 20 12l-3.5 3.5' /></Icon>
 )

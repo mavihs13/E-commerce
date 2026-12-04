@@ -14,6 +14,7 @@ const day = (date) => new Date(date).toLocaleDateString("en-IN", { day: "numeric
 
 const itemLines = (order) => [
     ...order.items.map((item) => `${item.quantity} × ${item.name}, size ${item.size}: ${money(item.price * item.quantity)}`),
+    ...(order.discount > 0 ? [`Discount (code ${order.couponCode}): −${money(order.discount)}`] : []),
     `Delivery: ${money(deliveryCharge)}`,
     `Total: ${money(order.amount)}`,
 ];

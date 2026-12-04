@@ -44,7 +44,7 @@ function Wishlist() {
       ) : (
         <ProductGrid className='mt-8'>
           {items.map((item) => (
-            <ProductItem key={item._id} id={item._id} image={item.image} name={item.name} price={item.price} soldOut={isSoldOut(item)} />
+            <ProductItem key={item._id} id={item._id} image={item.image} name={item.name} price={item.price} rating={item.ratingAvg} reviews={item.ratingCount} soldOut={isSoldOut(item)} />
           ))}
         </ProductGrid>
       )}

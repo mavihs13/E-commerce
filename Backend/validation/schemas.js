@@ -146,7 +146,7 @@ const csv = z
     .transform((value) => value.split(",").map((item) => item.trim()).filter(Boolean))
     .pipe(z.array(z.string().max(50)).max(20));
 
-export const PRODUCT_SORTS = ["relevant", "newest", "price-asc", "price-desc"];
+export const PRODUCT_SORTS = ["relevant", "newest", "price-asc", "price-desc", "rating"];
 
 export const listProductsQuerySchema = z
     .object({
@@ -174,9 +174,13 @@ const orderItemSchema = z.object({
     quantity: z.number().int().positive().max(100),
 });
 
+// A discount code as typed; an empty one counts as none
+const optionalCouponCode = z.string().trim().max(30).optional().transform((value) => value || undefined);
+
 export const placeOrderSchema = z.object({
     items: z.array(orderItemSchema).min(1, "Your cart is empty").max(100),
     address: addressSchema,
+    couponCode: optionalCouponCode,
 });
 
 export const verifyStripeSchema = z.object({ orderId: objectId });
@@ -205,3 +209,51 @@ export const adminCancelOrderSchema = z.object({ orderId: objectId, reason: text
 export const returnRequestSchema = z.object({ orderId: objectId, reason: text.max(500) });
 
 export const decideReturnSchema = z.object({ orderId: objectId, approve: z.boolean(), note: optionalNote });
+
+// ---------- reviews ----------
+
+export const REVIEW_SORTS = ["newest", "highest", "lowest"];
+
+export const reviewListQuerySchema = z.object({
+    productId: objectId,
+    sort: z.enum(REVIEW_SORTS, "Invalid sort").optional(),
+    page: z.coerce.number().int().min(1).optional(),
+});
+
+export const productIdSchema = z.object({ productId: objectId });
+
+export const saveReviewSchema = z.object({
+    productId: objectId,
+    rating: z.number({ error: "Choose a star rating" }).int().min(1, "Choose a star rating").max(5),
+    title: z.string().trim().max(100).optional().transform((value) => value || undefined),
+    comment: z.string().trim().min(10, "Tell other shoppers a little more (at least 10 characters)").max(2000),
+    fit: z.enum(["small", "true", "large"]).optional(),
+});
+
+// ---------- coupons ----------
+
+export const applyCouponSchema = z.object({
+    code: z.string().trim().min(1, "Enter a code").max(30),
+    items: z.array(orderItemSchema).min(1, "Your cart is empty").max(100),
+});
+
+const money = (message) => z.number(message).min(0).max(10000000);
+
+export const addCouponSchema = z
+    .object({
+        code: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{3,20}$/, "Use 3 to 20 letters or numbers, with no spaces"),
+        description: z.string().trim().max(200).optional().transform((value) => value || undefined),
+        type: z.enum(["percent", "flat"], "Choose percentage or flat amount"),
+        value: z.number("Enter the discount").positive("The discount must be more than 0"),
+        minOrder: money("Invalid minimum order").optional(),
+        maxDiscount: money("Invalid maximum discount").positive().optional(),
+        expiresAt: z.iso.datetime({ offset: true, error: "Invalid expiry date" }).transform((value) => new Date(value)).optional(),
+        usageLimit: z.number().int().positive("The total uses must be at least 1").optional(),
+        perUserLimit: z.number().int().min(0).max(1000).optional(),
+        public: z.boolean().optional(),
+    })
+    .refine((coupon) => coupon.type !== "percent" || coupon.value <= 100, { message: "A percentage can't be more than 100", path: ["value"] });
+
+export const updateCouponSchema = z.object({ id: objectId, active: z.boolean() });
+
+export const couponIdSchema = z.object({ id: objectId });

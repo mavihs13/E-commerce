@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import productModel from "../models/productModel.js";
+import { checkCoupon, roundMoney } from "./coupons.js";
 
 export const deliveryCharge = 10;
 
@@ -46,10 +47,13 @@ export const priceItems = (requestedItems, productsById) => {
         return { ...snapshot, size: size.size, quantity };
     });
 
-    return { items, amount: subtotal + deliveryCharge };
+    subtotal = roundMoney(subtotal);
+    return { items, subtotal, discount: 0, amount: roundMoney(subtotal + deliveryCharge) };
 };
 
-export const buildOrderItems = async (requestedItems) => {
+// Prices the cart from the database. With a coupon code, the code is checked for this
+// customer and its discount taken off; an invalid code throws with the reason.
+export const buildOrderItems = async (requestedItems, { couponCode, userId } = {}) => {
     if (!Array.isArray(requestedItems) || requestedItems.length === 0) {
         throw new Error("Your cart is empty");
     }
@@ -62,5 +66,9 @@ export const buildOrderItems = async (requestedItems) => {
     const products = await productModel.find({ _id: { $in: ids } });
     const productsById = new Map(products.map((product) => [String(product._id), product]));
 
-    return priceItems(requestedItems, productsById);
+    const priced = priceItems(requestedItems, productsById);
+    if (!couponCode) return priced;
+
+    const { coupon, discount } = await checkCoupon(couponCode, { userId, subtotal: priced.subtotal });
+    return { ...priced, coupon, discount, amount: roundMoney(priced.subtotal - discount + deliveryCharge) };
 };

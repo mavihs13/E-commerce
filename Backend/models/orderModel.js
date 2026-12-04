@@ -31,7 +31,12 @@ const returnRequestSchema = new mongoose.Schema({
 const orderSchema =  new mongoose.Schema({
     userId:{type:String, required:true},
     items:{type:Array , required:true},
+    // What the customer pays: items, less any coupon discount, plus delivery
     amount:{type:Number , required:true},
+    // Items before the discount; orders from before coupons don't have it
+    subtotal:{type:Number},
+    couponCode:{type:String},
+    discount:{type:Number},
     address:{type:Object , required:true},
     status:{type:String , required:true , default:'Order Placed'},
     statusHistory:{type:[historySchema], default:undefined},
@@ -54,6 +59,9 @@ orderSchema.index({ userId: 1, date: -1 })
 orderSchema.index({ stripeSessionId: 1 }, { sparse: true })
 orderSchema.index({ razorpayOrderId: 1 }, { sparse: true })
 orderSchema.index({ 'refund.gatewayRefundId': 1 }, { sparse: true })
+// Coupon uses per customer, and "frequently bought together"
+orderSchema.index({ userId: 1, couponCode: 1 }, { sparse: true })
+orderSchema.index({ 'items._id': 1 })
 // For the job that removes online orders left unpaid
 orderSchema.index({ payment: 1, paymentMethod: 1, date: 1 })
 

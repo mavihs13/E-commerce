@@ -5,20 +5,32 @@ import { reserveStock, releaseStock } from "../utils/stock.js";
 import { checkGatewayPayment, refundPayment, errorMessage } from "../utils/payments.js";
 import { notifyCustomer } from "../utils/orderEmails.js";
 import { historyEntry, UNPAID_ORDER_LIFETIME } from "../utils/orderStatus.js";
+import { claimCoupon, releaseCoupon } from "../utils/coupons.js";
 
 // Order changes shared by checkout, the admin panel, payment webhooks and the cleanup job.
 // Each change that must happen only once (marking paid, cancelling, refunding) is a
 // conditional update, so two requests arriving together can't both do it.
 
-// Prices the cart from the database, takes the items out of stock and saves the order.
-// If saving fails, the stock is put back.
-export const createOrder = async ({ userId, items, address, paymentMethod }) => {
-    const { items: orderItems, amount } = await buildOrderItems(items);
+// Prices the cart from the database (with the coupon, if any), takes the items out of
+// stock, counts the coupon use and saves the order. If a step fails, the earlier ones
+// are undone.
+export const createOrder = async ({ userId, items, address, paymentMethod, couponCode }) => {
+    const { items: orderItems, subtotal, discount, amount, coupon } = await buildOrderItems(items, { couponCode, userId });
     await reserveStock(orderItems);
+    if (coupon) {
+        try {
+            await claimCoupon(coupon);
+        } catch (error) {
+            await releaseStock(orderItems);
+            throw error;
+        }
+    }
     try {
         return await orderModel.create({
             userId,
             items: orderItems,
+            subtotal,
+            ...(coupon ? { couponCode: coupon.code, discount } : {}),
             amount,
             address,
             paymentMethod,
@@ -28,6 +40,7 @@ export const createOrder = async ({ userId, items, address, paymentMethod }) => 
         });
     } catch (error) {
         await releaseStock(orderItems);
+        if (coupon) await releaseCoupon({ couponCode: coupon.code });
         throw error;
     }
 };
@@ -59,6 +72,7 @@ export const cancelUnpaidOrder = async (orderId) => {
     const order = await orderModel.findOneAndDelete({ _id: orderId, payment: false, paymentMethod: { $ne: "COD" } });
     if (order) {
         await releaseStock(order.items);
+        await releaseCoupon(order);
     }
     return Boolean(order);
 };

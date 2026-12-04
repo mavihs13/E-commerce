@@ -2,8 +2,9 @@ import React, { useContext } from 'react'
 import { Link } from 'react-router-dom'
 import { ShopContext } from '../Context/ShopContext'
 import HeartIcon from './HeartIcon'
+import { RatingBadge } from './Stars'
 
-function ProductItem({ id, image, name, price, soldOut }) {
+function ProductItem({ id, image, name, price, soldOut, rating, reviews }) {
   const { currency, wishlist, toggleWishlist } = useContext(ShopContext)
   const saved = wishlist.includes(id)
   // A second photo, when there is one, shows on hover
@@ -30,6 +31,7 @@ function ProductItem({ id, image, name, price, soldOut }) {
           <p className='text-sm leading-snug line-clamp-2 group-hover:underline underline-offset-4 decoration-gray-300'>{name}</p>
           <p className='text-sm font-semibold whitespace-nowrap'>{currency}{price}</p>
         </div>
+        <div className='mt-1'><RatingBadge rating={rating} count={reviews} /></div>
       </Link>
       {/* Outside the link, so tapping it doesn't open the product */}
       <button
