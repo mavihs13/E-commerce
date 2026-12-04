@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { FULFILMENT_STATUSES } from "../utils/orderStatus.js";
 
 const objectId = z.string().regex(/^[a-f\d]{24}$/i, "Invalid id");
 const text = z.string().trim().min(1, "Required");
@@ -165,7 +166,6 @@ export const listProductsQuerySchema = z
 
 // ---------- orders ----------
 
-export const ORDER_STATUSES = ["Order Placed", "Packing", "Shipped", "Out for delivery", "Delivered"];
 
 // The store sends whole product objects; only these fields are kept; prices come from the database
 const orderItemSchema = z.object({
@@ -188,7 +188,20 @@ export const verifyRazorpaySchema = z.object({
     razorpay_signature: z.string().optional(),
 });
 
+// The admin moves orders through the delivery steps; cancelling and returns have their own requests
 export const updateStatusSchema = z.object({
     orderId: objectId,
-    status: z.enum(ORDER_STATUSES, "Invalid status"),
+    status: z.enum(FULFILMENT_STATUSES, "Invalid status"),
 });
+
+export const orderIdSchema = z.object({ orderId: objectId });
+
+const optionalNote = z.string().trim().max(500).optional().transform((value) => value || undefined);
+
+export const cancelOrderSchema = z.object({ orderId: objectId, reason: optionalNote });
+
+export const adminCancelOrderSchema = z.object({ orderId: objectId, reason: text.max(500) });
+
+export const returnRequestSchema = z.object({ orderId: objectId, reason: text.max(500) });
+
+export const decideReturnSchema = z.object({ orderId: objectId, approve: z.boolean(), note: optionalNote });

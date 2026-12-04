@@ -16,14 +16,16 @@ admin (panel) ────┘                      └─► Stripe / Razorpay p
 
 ## Features
 
-**Customers:** search products, filter by category, type, size in stock and colour, sort, and browse page by page · see which sizes are sold out or nearly gone · product details (material, fit, care…) · cart kept in the browser before logging in and added to their account when they log in · wishlist · account page with saved delivery addresses to pick at checkout · forgot password by email · email confirmation before the first order · checkout with cash on delivery, Stripe or Razorpay (UPI, cards) · order history with status.
+**Customers:** search products, filter by category, type, size in stock and colour, sort, and browse page by page · see which sizes are sold out or nearly gone · product details (material, fit, care…) · cart kept in the browser before logging in and added to their account when they log in · wishlist · account page with saved delivery addresses to pick at checkout · forgot password by email · email confirmation before the first order · checkout with cash on delivery, Stripe or Razorpay (UPI, cards) · order tracking timeline · cancel an order until it ships (paid orders are refunded automatically) · ask to return an order within 7 days of delivery · emails when an order is placed, ships, is out for delivery, is delivered, cancelled, returned or refunded.
 
-**Admin:** add and edit products with up to four images (replace or remove each one) · stock per size · list and remove products · see all orders and update their status.
+**Admin:** add and edit products with up to four images (replace or remove each one) · stock per size · list and remove products · move orders through packing, shipping and delivery · cancel an order with a reason · approve or reject return requests · retry a refund the payment service refused, or record a cash refund paid by hand · filter orders that need action.
 
 **How the backend keeps it safe**
 - Order totals are calculated on the server from product prices in the database; prices sent by the browser are ignored.
 - Stock can't be oversold: each order takes its items with a single conditional update per size, so two customers can't both buy the last one. If an online payment fails or is cancelled, the items go back in stock.
-- Payments are confirmed with Stripe or Razorpay themselves (session lookup / HMAC signature check), never from a flag in the URL.
+- Payments are confirmed with Stripe or Razorpay themselves (session lookup / HMAC signature check), never from a flag in the URL. Signed webhooks from both record payments even when the customer closes the tab before coming back to the store.
+- Online orders left unpaid for 30 minutes are removed and their stock is returned. A payment that arrives for an order already removed is refunded automatically.
+- Marking an order paid, cancelling, refunding and deciding a return are each done with one conditional update, so a double click or a repeated webhook can't refund twice or return stock twice.
 - Every request body is validated with zod; unknown fields are dropped.
 - Passwords are hashed with bcrypt; login tokens expire (7 days for customers, 1 day for the admin). Changing or resetting a password logs out every other session.
 - Password reset and email confirmation links are single-use and expire (1 hour / 24 hours). Only a SHA-256 hash of each link's token is stored. Asking for a reset gives the same answer whether or not the email has an account.
@@ -66,7 +68,10 @@ npm run dev               # http://localhost:5174
 | `STRIPE_SECRET_KEY` | Stripe secret key (`sk_test_...` for testing) |
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | Optional; without them Razorpay checkout says it isn't configured |
 | `STORE_URL` | The storefront's address, for links in emails (default `http://localhost:5173`) |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | Any SMTP service (Resend, Brevo, Gmail…) for password reset and confirmation emails. Leave `SMTP_HOST` empty in development and the emails, links included, are printed in the API's console. |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | Any SMTP service (Resend, Brevo, Gmail…) for account and order emails. Leave `SMTP_HOST` empty in development and the emails, links included, are printed in the API's console. |
+| `STRIPE_WEBHOOK_SECRET` | Signing secret of the Stripe webhook (`whsec_...`); see below |
+| `RAZORPAY_WEBHOOK_SECRET` | The secret you choose when adding the Razorpay webhook; see below |
+| `CRON_SECRET` | Only for hosts that don't keep the server running, such as Vercel; see below |
 
 `frontend/.env` and `admin/.env`: `VITE_BACKEND_URL=http://localhost:4004`
 
@@ -84,6 +89,19 @@ Then set the real stock for each product from the admin panel (List → Edit).
 
 Customer accounts need no conversion. Accounts made before v2 count as having a confirmed email, so existing customers aren't asked to confirm before ordering.
 
+### Payment webhooks
+
+Without webhooks, a payment is only recorded when the customer comes back to the store after paying. Set them up so it's recorded either way:
+
+- **Stripe:** Dashboard → Developers → Webhooks → add an endpoint `https://<your-api>/api/webhook/stripe` with the events `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `checkout.session.expired` and `refund.updated`. Put its signing secret in `STRIPE_WEBHOOK_SECRET`. Locally: `stripe listen --forward-to localhost:4004/api/webhook/stripe` prints a secret to use.
+- **Razorpay:** Dashboard → Settings → Webhooks → add `https://<your-api>/api/webhook/razorpay` with the events `order.paid`, `refund.processed` and `refund.failed`, and a secret of your choice. Put the same secret in `RAZORPAY_WEBHOOK_SECRET`.
+
+Each webhook answers 503 until its secret is set.
+
+### Removing unpaid orders
+
+When the API runs as a normal server (`npm start`), it checks every 5 minutes for online orders left unpaid for 30 minutes, asks Stripe or Razorpay whether they were paid after all, and removes the rest. On Vercel the server doesn't keep running, so set `CRON_SECRET` and have a scheduler (Vercel Cron, or a free one such as cron-job.org) call `GET /api/cron/expire-orders` with the header `Authorization: Bearer <CRON_SECRET>`, ideally every 5–15 minutes. Without `CRON_SECRET` that URL is switched off.
+
 ### Test payments
 
 - **Stripe:** card `4242 4242 4242 4242`, any future expiry date, any CVC.
@@ -93,7 +111,7 @@ Customer accounts need no conversion. Accounts made before v2 count as having a 
 
 ```bash
 cd Backend
-npm test          # 105 API tests against an in-memory MongoDB; Stripe, Razorpay and Cloudinary are mocked
+npm test          # 203 API tests against an in-memory MongoDB; Stripe, Razorpay and Cloudinary are mocked
 npm run lint
 ```
 
@@ -122,8 +140,15 @@ All endpoints are under `/api`. Customer routes need a `token` header from login
 | POST | `/order/place` | customer | Cash-on-delivery order (this and the two below need a confirmed email) |
 | POST | `/order/stripe`, `/order/verifyStripe` | customer | Stripe checkout and confirmation |
 | POST | `/order/razorpay`, `/order/verifyRazorpay` | customer | Razorpay checkout and confirmation |
-| POST | `/order/userorders` | customer | The customer's orders |
-| POST | `/order/list`, `/order/status` | admin | All orders / change status |
+| POST | `/order/userorders` | customer | The customer's orders, with what can be done with each (`canCancel`, `canReturn`, `returnBy`) |
+| POST | `/order/cancel` | customer | Cancel before shipping; paid orders are refunded |
+| POST | `/order/return` | customer | Ask to return a delivered order (within 7 days) |
+| POST | `/order/list`, `/order/status` | admin | All orders, newest first / move an order to the next delivery step |
+| POST | `/order/admin-cancel` | admin | Cancel an order with a reason shown to the customer |
+| POST | `/order/return/decide` | admin | Approve (restock and refund) or reject a return |
+| POST | `/order/refund` | admin | Retry a failed refund, or record a cash refund as paid |
+| POST | `/webhook/stripe`, `/webhook/razorpay` | payment service | Signed payment and refund events |
+| GET | `/cron/expire-orders` | scheduler | Remove online orders left unpaid (needs `CRON_SECRET`) |
 
 `GET /api/product/list` takes these optional query parameters:
 
@@ -149,7 +174,8 @@ Backend/
   middleware/       Auth, validation, uploads, error handling
   models/           Mongoose schemas
   routes/           Route definitions
-  utils/            Order pricing, stock reservation, Cloudinary helpers
+  services/         Order actions shared by checkout, admin, webhooks and the cleanup job
+  utils/            Order pricing and statuses, stock, payments, emails, Cloudinary helpers
   validation/       zod request schemas
   scripts/          One-off maintenance (migrate-sizes.js)
   tests/            Vitest + Supertest API tests

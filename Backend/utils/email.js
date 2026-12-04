@@ -23,11 +23,11 @@ const getTransport = () => {
 // The storefront's address, used to build links in emails
 export const storeUrl = () => (process.env.STORE_URL || "http://localhost:5173").replace(/\/+$/, "");
 
-const escapeHtml = (value) =>
+export const escapeHtml = (value) =>
     String(value).replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
 
 // A short email with one button. `lines` are plain text paragraphs.
-const layout = ({ heading, lines, buttonText, link, footer }) => {
+export const layout = ({ heading, lines, buttonText, link, footer }) => {
     const text = [heading, "", ...lines, "", `${buttonText}: ${link}`, "", footer].join("\n");
     const html = `
 <div style="font-family:Arial,sans-serif;max-width:480px;margin:auto;color:#333">

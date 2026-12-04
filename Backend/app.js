@@ -4,6 +4,8 @@ import userRouter from './routes/userRoute.js';
 import productRouter from './routes/productRoute.js';
 import cartRouter from './routes/cartRoute.js';
 import orderRouter from './routes/orderRoute.js';
+import webhookRouter from './routes/webhookRoute.js';
+import cronRouter from './routes/cronRoute.js';
 import { notFound, errorHandler } from './middleware/errorHandler.js';
 
 // Builds the Express app without connecting to anything, so tests can use it directly.
@@ -12,6 +14,9 @@ import { notFound, errorHandler } from './middleware/errorHandler.js';
 const app = express();
 
 // middleware
+
+// Payment webhooks need the raw request body to check signatures, so they come before express.json()
+app.use('/api/webhook',webhookRouter)
 
 app.use(express.json())
 
@@ -23,6 +28,7 @@ app.use('/api/user',userRouter)
 app.use('/api/product',productRouter)
 app.use('/api/cart',cartRouter)
 app.use('/api/order',orderRouter)
+app.use('/api/cron',cronRouter)
 
 app.get('/', (req,res)=>{
     res.send("API WORKING")

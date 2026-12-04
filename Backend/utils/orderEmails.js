@@ -1,0 +1,131 @@
+import userModel from "../models/userModel.js";
+import { sendEmail, layout, storeUrl } from "./email.js";
+import { deliveryCharge } from "./orderPricing.js";
+import { returnDeadline } from "./orderStatus.js";
+
+// Emails that keep customers up to date on their orders.
+
+const money = (amount) => `₹${Number(amount).toLocaleString("en-IN")}`;
+
+// Short order number shown to customers, the same one the store shows
+export const orderNumber = (order) => String(order._id).slice(-8).toUpperCase();
+
+const day = (date) => new Date(date).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" });
+
+const itemLines = (order) => [
+    ...order.items.map((item) => `${item.quantity} × ${item.name}, size ${item.size}: ${money(item.price * item.quantity)}`),
+    `Delivery: ${money(deliveryCharge)}`,
+    `Total: ${money(order.amount)}`,
+];
+
+const refundLine = (order) => {
+    if (!order.refund) return [];
+    if (order.refund.method === "manual") {
+        return [`We'll contact you to pay back ${money(order.refund.amount)}.`];
+    }
+    if (order.refund.status === "processed") {
+        return [`We've refunded ${money(order.refund.amount)} to your original payment method. Banks usually show it within 5–7 working days.`];
+    }
+    return [`We've started a refund of ${money(order.refund.amount)} to your original payment method. Banks usually show it within 5–7 working days.`];
+};
+
+// subject, heading and lines for each kind of email
+const messages = {
+    placed: (order) => ({
+        subject: `Order ${orderNumber(order)} confirmed`,
+        heading: "Thanks for your order!",
+        lines: [
+            `Order ${orderNumber(order)} is confirmed. We'll email you when it ships.`,
+            ...itemLines(order),
+            order.paymentMethod === "COD"
+                ? `Please pay ${money(order.amount)} in cash when it arrives.`
+                : `Paid with ${order.paymentMethod}.`,
+        ],
+    }),
+    Shipped: (order) => ({
+        subject: `Order ${orderNumber(order)} has shipped`,
+        heading: "Your order is on its way",
+        lines: [`Order ${orderNumber(order)} has left our warehouse.`],
+    }),
+    "Out for delivery": (order) => ({
+        subject: `Order ${orderNumber(order)} is out for delivery`,
+        heading: "Arriving today",
+        lines: [
+            `Order ${orderNumber(order)} is out for delivery.`,
+            ...(order.paymentMethod === "COD" ? [`Please keep ${money(order.amount)} ready in cash.`] : []),
+        ],
+    }),
+    Delivered: (order) => ({
+        subject: `Order ${orderNumber(order)} was delivered`,
+        heading: "Your order was delivered",
+        lines: [
+            `Order ${orderNumber(order)} was delivered. We hope you like it!`,
+            `Not quite right? You can ask to return it until ${day(returnDeadline(order))}.`,
+        ],
+    }),
+    cancelled: (order) => ({
+        subject: `Order ${orderNumber(order)} was cancelled`,
+        heading: "Your order was cancelled",
+        lines: [
+            order.cancelledBy === "store"
+                ? `We're sorry, we had to cancel order ${orderNumber(order)}: ${order.cancelReason}`
+                : `Order ${orderNumber(order)} was cancelled as you asked.`,
+            ...refundLine(order),
+        ],
+    }),
+    return_requested: (order) => ({
+        subject: `Return requested for order ${orderNumber(order)}`,
+        heading: "We got your return request",
+        lines: [`We'll look at your request to return order ${orderNumber(order)} and email you when we've decided.`],
+    }),
+    return_approved: (order) => ({
+        subject: `Return approved for order ${orderNumber(order)}`,
+        heading: "Your return was approved",
+        lines: [
+            `Your return of order ${orderNumber(order)} was approved.`,
+            ...(order.returnRequest?.note ? [order.returnRequest.note] : []),
+            ...refundLine(order),
+        ],
+    }),
+    return_rejected: (order) => ({
+        subject: `Return request for order ${orderNumber(order)}`,
+        heading: "We couldn't accept your return",
+        lines: [
+            `We're sorry, we couldn't accept the return of order ${orderNumber(order)}.`,
+            ...(order.returnRequest?.note ? [`Reason: ${order.returnRequest.note}`] : []),
+        ],
+    }),
+    refunded: (order) => ({
+        subject: `Refund for order ${orderNumber(order)}`,
+        heading: "Your refund is done",
+        lines: [`We've refunded ${money(order.refund.amount)} for order ${orderNumber(order)}.`, "Banks usually show it within 5–7 working days."],
+    }),
+};
+
+export const ORDER_EMAILS = Object.keys(messages);
+
+// Emails the customer about their order. Never throws: a failed email is logged and
+// doesn't undo or fail the change that triggered it.
+export const notifyCustomer = async (order, kind) => {
+    try {
+        const build = messages[kind];
+        if (!build) return;
+        const user = await userModel.findById(order.userId, { name: 1, email: 1 });
+        const to = user?.email || order.address?.email;
+        if (!to) return;
+        const { subject, heading, lines } = build(order);
+        await sendEmail({
+            to,
+            subject,
+            ...layout({
+                heading,
+                lines: user?.name ? [`Hi ${user.name},`, ...lines] : lines,
+                buttonText: "View your orders",
+                link: `${storeUrl()}/orders`,
+                footer: "You're getting this email because you ordered from Z-Collections.",
+            }),
+        });
+    } catch (error) {
+        console.log(`Could not send the "${kind}" email for order ${order?._id}:`, error);
+    }
+};
