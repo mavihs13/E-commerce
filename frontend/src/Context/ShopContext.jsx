@@ -47,15 +47,11 @@ const ShopContextProvider = (props)=>{
         //console.log("Cart Data:", carData);
         if(token){
             try {
-
-                const response = await axios.post(
-            backendUrl + '/api/cart/add',
-            { itemId, size },
-            { headers: { token } }
-        );
-
-        //console.log("Response:", response.data);
-                
+                await axios.post(
+                    backendUrl + '/api/cart/add',
+                    { itemId, size },
+                    { headers: { token } }
+                );
             } catch (error) {
                 toast.error(error.message)
                 
@@ -96,13 +92,11 @@ const ShopContextProvider = (props)=>{
         let totalAmount = 0;
         for(const items in cartItems){
             let itemInfo = products.find((product)=>product._id===items)
+            // Products still loading, or removed from the store, aren't counted
+            if(!itemInfo) continue;
             for(const item in cartItems[items]){
-                try{
-                    if(cartItems[items][item]>0){
-                        totalAmount += itemInfo.price * cartItems[items][item];
-                    }
-                }catch(error){
-                    
+                if(cartItems[items][item]>0){
+                    totalAmount += itemInfo.price * cartItems[items][item];
                 }
             }
         }

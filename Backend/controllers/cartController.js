@@ -3,7 +3,8 @@ import userModel from "../models/userModel.js";
 // Add product to user cart
 const addToCart = async (req, res) => {
     try {
-        const { userId, itemId, size } = req.body;
+        const { itemId, size } = req.body;
+        const userId = req.userId;
 
         const userData = await userModel.findById(userId);
         let cartData = userData.cartData;
@@ -37,11 +38,13 @@ const addToCart = async (req, res) => {
 // Update user cart
 const updateCart = async (req, res) => {
     try {
-        const { userId, itemId, size, quantity } = req.body;
+        const { itemId, size, quantity } = req.body;
+        const userId = req.userId;
 
         const userData = await userModel.findById(userId);
         let cartData = userData.cartData;
 
+        cartData[itemId] = cartData[itemId] || {};
         cartData[itemId][size] = quantity;
 
         await userModel.findByIdAndUpdate(userId, { cartData });
@@ -62,7 +65,7 @@ const updateCart = async (req, res) => {
 // Get user cart
 const getUserCart = async (req, res) => {
     try {
-        const { userId } = req.body;
+        const userId = req.userId;
 
         const userData = await userModel.findById(userId);
 

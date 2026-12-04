@@ -17,5 +17,12 @@ export default defineConfig([
       globals: globals.browser,
       parserOptions: { ecmaFeatures: { jsx: true } },
     },
+    rules: {
+      // Allows the leftover `import React` lines the new JSX transform doesn't need
+      'no-unused-vars': ['error', { varsIgnorePattern: '^[A-Z_]' }],
+      // Flags the fetch-in-useEffect pattern used across the store. A warning until
+      // those pages are reworked in later v2 phases.
+      'react-hooks/set-state-in-effect': 'warn',
+    },
   },
 ])

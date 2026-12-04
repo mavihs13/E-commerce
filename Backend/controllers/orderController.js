@@ -42,7 +42,8 @@ const markPaid = async (order, userId) => {
 const placeOrder = async(req,res)=>{
 
     try {
-        const { userId, items, address }=req.body;
+        const { items, address } = req.body;
+        const userId = req.userId;
         const { items: orderItems, amount } = await buildOrderItems(items)
 
         const orderData = {
@@ -75,7 +76,8 @@ const placeOrder = async(req,res)=>{
 const placeOrderStrip = async(req,res)=>{
 
     try {
-        const { userId, items, address } = req.body
+        const { items, address } = req.body;
+        const userId = req.userId;
         const { origin }= req.headers;
         const { items: orderItems, amount } = await buildOrderItems(items)
 
@@ -140,7 +142,8 @@ const placeOrderStrip = async(req,res)=>{
 // Verify stripe payment
 // The success flag in the URL is ignored: Stripe is asked whether the session was actually paid.
 const verifyStripe = async(req,res)=>{
-    const { orderId, userId } = req.body
+    const { orderId } = req.body;
+    const userId = req.userId;
 
     try {
         const order = await orderModel.findOne({ _id: orderId, userId })
@@ -178,7 +181,8 @@ const verifyStripe = async(req,res)=>{
 const placeOrderRazorpay = async(req,res)=>{
     try {
         const razorpay = getRazorpay()
-        const { userId, items, address } = req.body
+        const { items, address } = req.body;
+        const userId = req.userId;
         const { items: orderItems, amount } = await buildOrderItems(items)
 
         const newOrder = new orderModel({
@@ -224,7 +228,8 @@ const placeOrderRazorpay = async(req,res)=>{
 // order got paid anyway, and if not, the unpaid order is removed.
 const verifyRazorpay = async(req,res)=>{
     try {
-        const { userId, orderId, razorpay_payment_id, razorpay_signature } = req.body
+        const { orderId, razorpay_payment_id, razorpay_signature } = req.body;
+        const userId = req.userId;
 
         const order = await orderModel.findOne({ _id: orderId, userId })
         if (!order || !order.razorpayOrderId) {
@@ -285,7 +290,7 @@ const allOrders = async(req,res)=>{
 const userOrders = async(req,res)=>{
 
     try {
-        const {userId} = req.body;
+        const userId = req.userId;
         const orders = await orderModel.find({userId}).sort({date:-1})
         res.json({success:true,orders})
     } catch (error) {

@@ -19,7 +19,7 @@ const authUser = async (req, res, next) => {
             return notAuthorized(res);
         }
 
-        req.body.userId = token_decode.id;
+        req.userId = token_decode.id;
 
         next();
     } catch (error) {
