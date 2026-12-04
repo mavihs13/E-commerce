@@ -1,0 +1,34 @@
+import express from 'express';
+import cors from 'cors';
+import userRouter from './routes/userRoute.js';
+import productRouter from './routes/productRoute.js';
+import cartRouter from './routes/cartRoute.js';
+import orderRouter from './routes/orderRoute.js';
+import { notFound, errorHandler } from './middleware/errorHandler.js';
+
+// Builds the Express app without connecting to anything, so tests can use it directly.
+// Server.js loads the environment, connects to MongoDB and Cloudinary, then starts listening.
+
+const app = express();
+
+// middleware
+
+app.use(express.json())
+
+app.use(cors())
+
+// apis endpoints
+
+app.use('/api/user',userRouter)
+app.use('/api/product',productRouter)
+app.use('/api/cart',cartRouter)
+app.use('/api/order',orderRouter)
+
+app.get('/', (req,res)=>{
+    res.send("API WORKING")
+})
+
+app.use(notFound)
+app.use(errorHandler)
+
+export default app;
