@@ -21,6 +21,8 @@ import VerifyEmail from './pages/VerifyEmail'
 import NotFound from './pages/NotFound'
 import Notifications from './pages/Notifications'
 import { ToastContainer } from 'react-toastify'
+import AppStatus from './Components/AppStatus'
+import Stylist from './Components/Stylist'
 
 // Opening a new page starts at its top, as on a normal website
 function ScrollToTop() {
@@ -36,6 +38,7 @@ function App() {
     <div className='min-h-screen flex flex-col'>
       <ScrollToTop />
       <ToastContainer position='bottom-right' autoClose={3500} hideProgressBar newestOnTop />
+      <AppStatus />
       <Navbar />
       <SearchBar />
 
@@ -63,6 +66,7 @@ function App() {
       </main>
 
       <Footer />
+      <Stylist />
     </div>
   )
 }

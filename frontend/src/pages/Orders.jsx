@@ -8,6 +8,7 @@ import { toast } from 'react-toastify'
 import {
   FULFILMENT_STEPS, STEP_LABELS, STATUS_BADGES, orderNumber, formatDate, reachedAt, awaitingPayment, paymentLabel, refundText,
 } from '../utils/orders'
+import { LIVE_ORDER } from '../utils/live'
 
 const RETURN_REASONS = ["Doesn't fit", 'Damaged or faulty', 'Not as described', 'Wrong item sent', 'Changed my mind']
 
@@ -274,6 +275,21 @@ function Orders() {
 
   useEffect(() => {
     loadOrders()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token])
+
+  // Changes the store makes (shipping, refunds…) show up as they happen
+  useEffect(() => {
+    let timer
+    const onChange = () => {
+      window.clearTimeout(timer)
+      timer = window.setTimeout(loadOrders, 300)
+    }
+    window.addEventListener(LIVE_ORDER, onChange)
+    return () => {
+      window.clearTimeout(timer)
+      window.removeEventListener(LIVE_ORDER, onChange)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token])
 

@@ -4,25 +4,25 @@ import jwt from 'jsonwebtoken'
 const notAuthorized = (res, message = "Not Authorized, Login Again") =>
     res.json({success:false,message,authFailed:true})
 
-const adminAuth = async(req,res,next)=>{
+// Checks the admin's login token. Returns { exp } when it is good, or { message } saying
+// why it isn't. Used by the HTTP routes and the live-updates socket.
+export const checkAdminToken = (token) => {
+    if (!token) return { message: "Not Authorized, Login Again" }
     try {
-        const {token} = req.headers
-
-        if(!token){
-            return notAuthorized(res)
+        const decoded = jwt.verify(token, process.env.JWT_SECRET)
+        if (decoded.role !== 'admin' || decoded.email !== process.env.ADMIN_EMAIL) {
+            return { message: "Not Authorized, Login Again" }
         }
-
-        const token_decoder = jwt.verify(token,process.env.JWT_SECRET)
-
-        if(token_decoder.role !== 'admin' || token_decoder.email !== process.env.ADMIN_EMAIL){
-            return notAuthorized(res)
-        }
-        next()
-
+        return { admin: true, exp: decoded.exp }
     } catch (error) {
-        console.log(error);
-        notAuthorized(res, error.name === 'TokenExpiredError' ? "Session expired, Login Again" : error.message)
+        return { message: error.name === 'TokenExpiredError' ? "Session expired, Login Again" : error.message }
     }
+}
+
+const adminAuth = async(req,res,next)=>{
+    const result = checkAdminToken(req.headers.token)
+    if (!result.admin) return notAuthorized(res, result.message)
+    next()
 }
 
 export default adminAuth

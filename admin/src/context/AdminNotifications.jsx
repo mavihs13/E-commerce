@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import axios from 'axios'
 import { toast } from 'react-toastify'
 import { AdminNotificationsContext } from './notificationsContext'
+import { LIVE_ORDER, useLiveUpdates } from '../utils/live'
+import { countsChanged } from '../utils/api'
 const backendUrl = import.meta.env.VITE_BACKEND_URL
 
 export function AdminNotificationsProvider({ token, children }) {
@@ -65,32 +68,48 @@ export function AdminNotificationsProvider({ token, children }) {
     }
   }, [notifications, token])
 
-  useEffect(() => {
-    setNotifications([])
-    setUnreadCount(0)
-    const refresh = async () => {
-      try {
-        const [list, unread] = await Promise.all([
-          axios.post(`${backendUrl}/api/admin-notification/list`, { page: 1, limit: 8 }, { headers: { token } }),
-          axios.post(`${backendUrl}/api/admin-notification/unread`, {}, { headers: { token } }),
-        ])
-        if (list.data.success) setNotifications(list.data.notifications)
-        if (unread.data.success) setUnreadCount(unread.data.count)
-      } catch (error) {
-        console.error('Could not refresh admin notifications:', error)
-      }
+  const navigate = useNavigate()
+
+  const refresh = useCallback(async () => {
+    try {
+      const [list, unread] = await Promise.all([
+        axios.post(`${backendUrl}/api/admin-notification/list`, { page: 1, limit: 8 }, { headers: { token } }),
+        axios.post(`${backendUrl}/api/admin-notification/unread`, {}, { headers: { token } }),
+      ])
+      if (list.data.success) setNotifications(list.data.notifications)
+      if (unread.data.success) setUnreadCount(unread.data.count)
+    } catch (error) {
+      console.error('Could not refresh admin notifications:', error)
     }
+  }, [token])
+
+  // Live updates: new orders, cancellations and return requests arrive as they happen.
+  // Order changes also refresh the menu badges and any open order list.
+  const live = useLiveUpdates(backendUrl, token, {
+    order: (update) => {
+      countsChanged()
+      window.dispatchEvent(new CustomEvent(LIVE_ORDER, { detail: update }))
+    },
+    notification: (item) => {
+      refresh()
+      toast.info(`${item.title}. ${item.message}`, { onClick: () => navigate(item.link || '/orders') })
+    },
+    'notifications:changed': () => refresh(),
+  })
+
+  // Catch up on login and whenever live updates connect or drop. Without them, check every minute.
+  useEffect(() => {
     refresh()
-    const interval = window.setInterval(refresh, 60_000)
+    const interval = live ? null : window.setInterval(refresh, 60_000)
     const onFocus = () => { if (document.visibilityState === 'visible') refresh() }
     window.addEventListener('focus', onFocus)
     document.addEventListener('visibilitychange', onFocus)
     return () => {
-      window.clearInterval(interval)
+      if (interval) window.clearInterval(interval)
       window.removeEventListener('focus', onFocus)
       document.removeEventListener('visibilitychange', onFocus)
     }
-  }, [token])
+  }, [live, refresh])
 
   return (
     <AdminNotificationsContext.Provider value={{ notifications, unreadCount, loadNotifications, markRead, markAllRead, removeNotification }}>

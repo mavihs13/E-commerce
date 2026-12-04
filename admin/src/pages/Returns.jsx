@@ -7,6 +7,7 @@ import { METHODS } from '../utils/orders'
 import { apiError } from '../utils/apiError'
 import { adminPost, countsChanged } from '../utils/api'
 import { money, when, day, orderNumber, plural, daysSince } from '../utils/format'
+import { useOnOrderChange } from '../utils/live'
 
 // Returns waiting this many days or more are flagged
 const SLOW = 3
@@ -118,6 +119,9 @@ const Returns = ({ token }) => {
   useEffect(() => {
     load()
   }, [load])
+
+  // New return requests and refund updates show up as they happen
+  useOnOrderChange(load)
 
   const call = async (path, body) => {
     try {

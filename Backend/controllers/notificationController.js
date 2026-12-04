@@ -1,10 +1,13 @@
 import notificationModel from "../models/notificationModel.js";
+import { toAdmin, toUser } from "../services/realtime.js";
 
 const audienceFilter = (audience, userId) =>
     audience === "admin" ? { audience: "admin" } : { audience: "user", userId };
 
 const handlers = (audience) => {
     const filterFor = (req) => audienceFilter(audience, req.userId);
+    // Other open tabs and devices update their unread count straight away
+    const changed = (req) => (audience === "admin" ? toAdmin("notifications:changed", {}) : toUser(req.userId, "notifications:changed", {}));
 
     return {
         list: async (req, res) => {
@@ -27,6 +30,7 @@ const handlers = (audience) => {
                 { $set: { read: true, readAt: new Date() } },
                 { returnDocument: "after" },
             );
+            if (notification) changed(req);
             res.json(notification
                 ? { success: true, notification }
                 : { success: false, message: "Notification not found" });
@@ -36,6 +40,7 @@ const handlers = (audience) => {
                 { ...filterFor(req), read: false },
                 { $set: { read: true, readAt: new Date() } },
             );
+            changed(req);
             res.json({ success: true });
         },
         remove: async (req, res) => {
@@ -43,6 +48,7 @@ const handlers = (audience) => {
                 ...filterFor(req),
                 _id: req.body.notificationId,
             });
+            if (notification) changed(req);
             res.json(notification
                 ? { success: true }
                 : { success: false, message: "Notification not found" });

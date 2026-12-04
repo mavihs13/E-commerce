@@ -3,6 +3,7 @@ import axios from 'axios'
 import { toast } from 'react-toastify';
 import { useNavigate } from 'react-router-dom';
 import { couponDiscount } from '../utils/coupons';
+import { LIVE_ORDER, useLiveUpdates } from '../utils/live';
 
 
 
@@ -367,30 +368,48 @@ const ShopContextProvider = (props)=>{
         if(token){
             getUserCart(token)
             loadProfile(token)
-            const refreshNotifications = async () => {
-                try {
-                    const [list, unread] = await Promise.all([
-                        axios.post(backendUrl + '/api/notification/list', { page: 1, limit: 8 }, { headers: { token } }),
-                        axios.post(backendUrl + '/api/notification/unread', {}, { headers: { token } }),
-                    ])
-                    if (list.data.success) setNotifications(list.data.notifications)
-                    if (unread.data.success) setUnreadCount(unread.data.count)
-                } catch (error) {
-                    console.log(error)
-                }
-            }
-            refreshNotifications()
-            const interval = window.setInterval(refreshNotifications, 60_000)
-            const onFocus = () => { if (document.visibilityState === 'visible') refreshNotifications() }
-            window.addEventListener('focus', onFocus)
-            document.addEventListener('visibilitychange', onFocus)
-            return () => {
-                window.clearInterval(interval)
-                window.removeEventListener('focus', onFocus)
-                document.removeEventListener('visibilitychange', onFocus)
-            }
         }
     },[token])
+
+    // The latest notifications for the bell, and the unread count
+    const refreshNotifications = useCallback(async () => {
+        if (!token) return
+        try {
+            const [list, unread] = await Promise.all([
+                axios.post(backendUrl + '/api/notification/list', { page: 1, limit: 8 }, { headers: { token } }),
+                axios.post(backendUrl + '/api/notification/unread', {}, { headers: { token } }),
+            ])
+            if (list.data.success) setNotifications(list.data.notifications)
+            if (unread.data.success) setUnreadCount(unread.data.count)
+        } catch (error) {
+            console.log(error)
+        }
+    }, [backendUrl, token])
+
+    // Live updates: news arrives as it happens, and the orders page refetches when an order changes
+    const live = useLiveUpdates(backendUrl, token, {
+        order: (update) => window.dispatchEvent(new CustomEvent(LIVE_ORDER, { detail: update })),
+        notification: (item) => {
+            refreshNotifications()
+            toast.info(item.title, { onClick: () => navigate(item.link || '/notifications') })
+        },
+        'notifications:changed': () => refreshNotifications(),
+    })
+
+    // Catch up on login and whenever live updates connect or drop. Without them, check every minute.
+    useEffect(() => {
+        if (!token) return undefined
+        refreshNotifications()
+        const interval = live ? null : window.setInterval(refreshNotifications, 60_000)
+        const onFocus = () => { if (document.visibilityState === 'visible') refreshNotifications() }
+        window.addEventListener('focus', onFocus)
+        document.addEventListener('visibilitychange', onFocus)
+        return () => {
+            if (interval) window.clearInterval(interval)
+            window.removeEventListener('focus', onFocus)
+            document.removeEventListener('visibilitychange', onFocus)
+        }
+    }, [token, live, refreshNotifications])
 
     useEffect(()=>{
         if(coupon){

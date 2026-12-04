@@ -10,6 +10,7 @@ import notificationRouter from './routes/notificationRoute.js';
 import reviewRouter from './routes/reviewRoute.js';
 import couponRouter from './routes/couponRoute.js';
 import adminRouter from './routes/adminRoute.js';
+import stylistRouter from './routes/stylistRoute.js';
 import { notFound, errorHandler } from './middleware/errorHandler.js';
 
 // Builds the Express app without connecting to anything, so tests can use it directly.
@@ -37,6 +38,7 @@ app.use('/api',notificationRouter)
 app.use('/api/review',reviewRouter)
 app.use('/api/coupon',couponRouter)
 app.use('/api/admin',adminRouter)
+app.use('/api/stylist',stylistRouter)
 
 app.get('/', (req,res)=>{
     res.send("API WORKING")

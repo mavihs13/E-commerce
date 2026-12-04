@@ -322,3 +322,29 @@ export const editCouponSchema = z
     .refine((coupon) => coupon.type !== "percent" || coupon.value <= 100, { message: "A percentage can't be more than 100", path: ["value"] });
 
 export const couponIdSchema = z.object({ id: objectId });
+
+// ---------- Stylist chat ----------
+
+// The conversation so far, sent with each new message. Earlier replies carry the ids of the
+// product cards they showed.
+export const stylistChatSchema = z
+    .object({
+        messages: z
+            .array(
+                z.object({
+                    role: z.enum(["user", "assistant"]),
+                    content: z.string().trim().min(1).max(4000),
+                    products: z.array(objectId).max(4).optional(),
+                }),
+            )
+            .min(1)
+            .max(40),
+    })
+    .refine((body) => body.messages[0].role === "user" && body.messages.at(-1).role === "user", {
+        message: "The conversation must start and end with a message from the shopper",
+        path: ["messages"],
+    })
+    .refine((body) => body.messages.every((message) => message.role !== "user" || message.content.length <= 1000), {
+        message: "Messages can be up to 1000 characters",
+        path: ["messages"],
+    });

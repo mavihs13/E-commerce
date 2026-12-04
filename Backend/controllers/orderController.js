@@ -351,7 +351,7 @@ const requestReturn = async(req,res)=>{
             event: "return_requested",
             title: `Return requested for order ${String(order._id).slice(-8).toUpperCase()}`,
             message: reason,
-            link: "/orders",
+            link: "/returns",
         })
         res.json({ success: true, message: "Return requested. We'll email you when it's reviewed.", order: forCustomer(order) })
     } catch (error) {

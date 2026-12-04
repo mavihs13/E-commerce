@@ -9,6 +9,7 @@ import { METHODS, awaitingPayment, needsAction } from "../utils/orders";
 import { apiError } from "../utils/apiError";
 import { adminPost, countsChanged } from "../utils/api";
 import { money, when, orderNumber, plural } from "../utils/format";
+import { useOnOrderChange } from "../utils/live";
 
 // The delivery steps the admin moves orders through. Cancelling and returns have their own buttons.
 const STEPS = ["Order Placed", "Packing", "Shipped", "Out for delivery", "Delivered"];
@@ -220,9 +221,10 @@ const Orders = ({ token }) => {
     return () => clearTimeout(timer);
   }, [search, q, update]);
 
-  const fetchOrders = useCallback(async () => {
+  // quiet: a live refresh, which updates the list in place without dimming it
+  const fetchOrders = useCallback(async ({ quiet = false } = {}) => {
     if (!token) return;
-    setLoading(true);
+    if (!quiet) setLoading(true);
     try {
       const body = { view, page, limit: PAGE_SIZE };
       if (q) body.q = q;
@@ -244,6 +246,9 @@ const Orders = ({ token }) => {
   useEffect(() => {
     fetchOrders();
   }, [fetchOrders]);
+
+  // New orders and changes made elsewhere (a customer cancelling, a payment arriving) show up as they happen
+  useOnOrderChange(() => fetchOrders({ quiet: true }));
 
   // Sends an order action, shows the answer and reloads the list. Returns whether it worked.
   const call = async (path, body) => {

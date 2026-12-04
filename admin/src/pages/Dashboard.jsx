@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useId, useState } from 'react'
+import React, { Suspense, lazy, useEffect, useId, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { toast } from 'react-toastify'
 import PageHeader from '../components/PageHeader'
@@ -8,6 +8,7 @@ import { ArrowDownIcon, ArrowRightIcon, ArrowUpIcon, OrdersIcon, ProductsIcon, R
 import { apiError } from '../utils/apiError'
 import { adminPost } from '../utils/api'
 import { money, when, shortDay, longDay, plural, orderNumber } from '../utils/format'
+import { useOnOrderChange } from '../utils/live'
 
 // Recharts is large, so it loads with the chart rather than with the whole admin
 const SalesChart = lazy(() => import('../components/SalesChart'))
@@ -176,20 +177,27 @@ const Dashboard = ({ token }) => {
   const days = PERIODS.includes(Number(params.get('days'))) ? Number(params.get('days')) : 30
   const [stats, setStats] = useState(null)
   const [loading, setLoading] = useState(true)
+  // Bumped when an order changes, to refetch; the period already on screen updates in place
+  const [tick, setTick] = useState(0)
+  const shown = useRef(null)
+  useOnOrderChange(() => setTick((value) => value + 1))
 
   useEffect(() => {
     let current = true
-    setLoading(true)
+    const quiet = shown.current === days
+    if (!quiet) setLoading(true)
     adminPost('/api/admin/stats', { days }, token)
       .then((data) => {
         if (!current) return
-        if (data.success) setStats(data.stats)
-        else toast.error(data.message)
+        if (data.success) {
+          setStats(data.stats)
+          shown.current = days
+        } else if (!quiet) toast.error(data.message)
       })
-      .catch((error) => current && toast.error(apiError(error)))
+      .catch((error) => current && !quiet && toast.error(apiError(error)))
       .finally(() => current && setLoading(false))
     return () => { current = false }
-  }, [token, days])
+  }, [token, days, tick])
 
   const choose = (value) => setParams(value === 30 ? {} : { days: String(value) })
 

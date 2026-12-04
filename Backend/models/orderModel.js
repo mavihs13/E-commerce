@@ -1,4 +1,5 @@
 import mongoose from 'mongoose'
+import { orderChanged } from '../services/realtime.js'
 
 // One entry each time the order's status changes, shown to the customer as a timeline
 const historySchema = new mongoose.Schema({
@@ -64,6 +65,12 @@ orderSchema.index({ userId: 1, couponCode: 1 }, { sparse: true })
 orderSchema.index({ 'items._id': 1 })
 // For the job that removes online orders left unpaid
 orderSchema.index({ payment: 1, paymentMethod: 1, date: 1 })
+
+// Every change to an order is pushed to its customer and the admin panel as it happens.
+// Placing (create/save), status changes, cancellations, returns and refunds all go through these.
+orderSchema.post('save', (order) => orderChanged(order))
+orderSchema.post('findOneAndUpdate', (order) => orderChanged(order))
+orderSchema.post('findOneAndDelete', (order) => orderChanged(order, { removed: true }))
 
 const orderModel = mongoose.models.order || mongoose.model('order',orderSchema)
 export default orderModel;

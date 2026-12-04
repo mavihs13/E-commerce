@@ -1,10 +1,12 @@
 import 'dotenv/config'
+import { createServer } from 'node:http';
 import mongoose from 'mongoose';
 import connectDB from './config/mongodb.js';
 import connectCloudinary from './config/cloudinary.js';
 import app from './app.js';
 import { LEGACY_SIZES_FILTER } from './scripts/migrate-sizes.js';
 import { expireUnpaidOrders } from './services/orderService.js';
+import { attachRealtime } from './services/realtime.js';
 
 const port = process.env.PORT || 4004;
 
@@ -17,7 +19,10 @@ connectDB().then(async ()=>{
         console.warn(`${legacy} product(s) still use the old sizes format. Run: npm run migrate:sizes`)
     }
 
-    app.listen(port,()=>{
+    // Live updates (Socket.io) share the API's port
+    const server = createServer(app)
+    attachRealtime(server)
+    server.listen(port,()=>{
         console.log(`Server is running at port ${port}`);
     })
 

@@ -9,18 +9,25 @@ A full-stack clothing store built with the MERN stack: a customer storefront, an
 | API | [`Backend/`](Backend/) | Node.js, Express 5, MongoDB (Mongoose), zod |
 
 ```
-frontend (store) ─┐                      ┌─► MongoDB    users, products, orders
-                  ├─► Backend REST API ──┼─► Cloudinary product images
-admin (panel) ────┘                      └─► Stripe / Razorpay payments
+frontend (store) ─┐   REST + Socket.io   ┌─► MongoDB    users, products, orders
+                  ├─► Backend API ───────┼─► Cloudinary product images
+admin (panel) ────┘                      ├─► Stripe / Razorpay payments
+                                         └─► Claude API  AI stylist (optional)
 ```
 
 ## Features
 
 **Customers:** search products, filter by category, type, size in stock and colour, sort, and browse page by page · see which sizes are sold out or nearly gone · product details (material, fit, care…) · cart kept in the browser before logging in and added to their account when they log in · wishlist · account page with saved delivery addresses to pick at checkout · forgot password by email · email confirmation before the first order · checkout with cash on delivery, Stripe or Razorpay (UPI, cards) · order tracking timeline · cancel an order until it ships (paid orders are refunded automatically) · ask to return an order within 7 days of delivery · emails when an order is placed, ships, is out for delivery, is delivered, cancelled, returned or refunded.
 
-Customers also get an in-app notification inbox for order updates, new arrivals, and relevant product changes. Notifications refresh every 60 seconds and when the storefront regains focus; order notifications accompany the existing order emails.
+Customers also get reviews and star ratings (from people who bought the product) with a fit summary and size guide · discount codes at checkout · recently viewed products and "frequently bought together" · a UPI-first checkout · an in-app notification inbox for order updates, new arrivals and changes to products they saved.
 
-**Admin:** add and edit products with up to four images (replace or remove each one) · stock per size · list and remove products · move orders through packing, shipping and delivery · cancel an order with a reason · approve or reject return requests · retry a refund the payment service refused, or record a cash refund paid by hand · filter orders that need action · receive in-app alerts for new orders, customer cancellations/returns, and failed refunds.
+**Live updates:** while the store or admin panel is open, order changes and notifications arrive as they happen over Socket.io: a customer sees their order move to Shipped, the admin sees new orders, cancellations and return requests appear, with menu badges and dashboard figures updating in place. Without a live connection (see [Live updates](#live-updates)) both apps check every 60 seconds and when they regain focus.
+
+**AI stylist:** a chat on the storefront that finds clothes in the catalogue and suggests outfits ("something for a summer wedding under ₹3,000"), answering with product cards. It uses Claude with two read-only tools: a catalogue search (category, type, size in stock, price, words) and a "show these products" tool, so it only ever shows real products in stock. It's switched off until you add an API key; see [AI stylist](#ai-stylist).
+
+**Installable app:** the storefront is a PWA. Shoppers can install it from the browser (or the "Install the app" button in the footer), it opens like an app, and without a connection it still opens and shows the catalogue they last loaded. Carts, orders and accounts are never stored offline.
+
+**Admin:** a dashboard (sales by day, best sellers, order statuses, payment methods, discount codes, reviews, low stock, compared with the previous 7, 30 or 90 days) · add and edit products with up to four images (replace or remove each one) · stock per size · list and remove products · orders with search, payment and date filters and paging · move orders through packing, shipping and delivery · cancel an order with a reason · a returns queue to approve or reject requests · retry a refund the payment service refused, or record a cash refund paid by hand · discount codes with what each has given and sold · review moderation (hide, reply, delete) · in-app alerts for new orders, customer cancellations and returns, and failed refunds.
 
 **How the backend keeps it safe**
 - Order totals are calculated on the server from product prices in the database; prices sent by the browser are ignored.
@@ -74,8 +81,27 @@ npm run dev               # http://localhost:5174
 | `STRIPE_WEBHOOK_SECRET` | Signing secret of the Stripe webhook (`whsec_...`); see below |
 | `RAZORPAY_WEBHOOK_SECRET` | The secret you choose when adding the Razorpay webhook; see below |
 | `CRON_SECRET` | Only for hosts that don't keep the server running, such as Vercel; see below |
+| `STORE_TIMEZONE` | Time zone the dashboard counts days in (default `Asia/Kolkata`) |
+| `ANTHROPIC_API_KEY` | Optional; turns on the AI stylist (see below) |
+| `STYLIST_ENABLED` | `false` switches the stylist off even with a key; `true` switches it on without one, using an `ant auth login` sign-in (local development) |
+| `STYLIST_MODEL`, `STYLIST_EFFORT` | Model and effort level for the stylist (default `claude-opus-5-5`, `low`) |
+| `STYLIST_LIMIT` | Stylist messages each shopper (or guest address) can send per hour (default 30) |
 
-`frontend/.env` and `admin/.env`: `VITE_BACKEND_URL=http://localhost:4004`
+`frontend/.env` and `admin/.env`: `VITE_BACKEND_URL=http://localhost:4004`. Add `VITE_LIVE_UPDATES=false` when the API runs somewhere that can't keep connections open (see below).
+
+### Live updates
+
+The API serves Socket.io on the same port as the REST routes. Each app connects with its login token: a customer hears only about their own orders and notifications, the admin panel about every order and the admin inbox. The server sends small "this changed" events and the apps fetch the details through the normal API, so nothing new is exposed.
+
+This needs a server that stays running, such as `npm start` locally or on Render or Railway. Vercel's serverless functions can't hold the connection, so if the API runs there, set `VITE_LIVE_UPDATES=false` in both apps; they then check for news every 60 seconds instead.
+
+### AI stylist
+
+The stylist is off until the API can reach Claude. For local development, the quickest way is to sign in with the Anthropic CLI (`ant auth login`, which opens your browser) and set `STYLIST_ENABLED=true` in `Backend/.env`. On a server, create an API key in the [Claude Console](https://platform.claude.com/) and set `ANTHROPIC_API_KEY` instead. The "Ask our stylist" button then appears on the storefront.
+
+- It runs Claude Opus 5.5 at low effort with server-side refusal fallbacks, and caches the instructions between steps of a reply. Each reply takes a few model calls (search, show, answer); the API console prints the token count of every reply.
+- The model can only read the catalogue: it searches products and chooses which to show. Every tool input is checked before it runs, and the cards are built from the database, not from the model's words.
+- Each shopper, or each address for guests, can send 30 messages an hour (`STYLIST_LIMIT`). Only the latest 20 messages of a chat are sent, and leaving the page stops the answer being generated.
 
 ### Upgrading a database from v1
 
@@ -153,6 +179,19 @@ All endpoints are under `/api`. Customer routes need a `token` header from login
 | POST | `/order/refund` | admin | Retry a failed refund, or record a cash refund as paid |
 | POST | `/webhook/stripe`, `/webhook/razorpay` | payment service | Signed payment and refund events |
 | GET | `/cron/expire-orders` | scheduler | Remove online orders left unpaid (needs `CRON_SECRET`) |
+| GET | `/review/list` | anyone | A product's reviews (visible ones), sorted and paged, with a rating summary |
+| POST | `/review/mine`, `/review/save`, `/review/remove` | customer | Their review of a product they bought |
+| POST | `/review/admin/list`, `/admin/hide`, `/admin/reply`, `/admin/remove` | admin | Moderate reviews: hide or show, reply as the store, delete |
+| GET | `/coupon/offers` | anyone | Public discount codes, for the cart |
+| POST | `/coupon/apply` | customer | Check a code against the cart |
+| POST | `/coupon/list`, `/add`, `/update`, `/edit`, `/remove` | admin | Manage discount codes; the list includes orders, discount given and sales per code |
+| GET | `/product/together` | anyone | Products often bought with this one |
+| POST | `/admin/stats` | admin | Dashboard figures for the last 7, 30 or 90 days |
+| POST | `/admin/attention` | admin | Counts for the menu badges: orders to send, returns and refunds waiting |
+| GET | `/stylist/status` | anyone | Whether the AI stylist is switched on |
+| POST | `/stylist/chat` | anyone (rate limited) | Send the chat so far; the answer streams back as server-sent events: `status`, `text`, `products`, then `done` or `error` |
+
+Live updates use Socket.io on the same address. Connect with `auth: { token }`; the server sends `order` (`{ orderId, removed }`), `notification` (the new message) and `notifications:changed` (read or dismissed elsewhere).
 
 `GET /api/product/list` takes these optional query parameters:
 
@@ -178,11 +217,11 @@ Backend/
   middleware/       Auth, validation, uploads, error handling
   models/           Mongoose schemas
   routes/           Route definitions
-  services/        Order actions and notification fan-out shared by controllers and webhooks
+  services/         Order actions, order lists, notifications, live updates (realtime.js), the AI stylist (stylist.js)
   utils/            Order pricing and statuses, stock, payments, emails, Cloudinary helpers
   validation/       zod request schemas
   scripts/          One-off maintenance (migrate-sizes.js)
   tests/            Vitest + Supertest API tests
-frontend/src/       Storefront: pages/, Components/, Context/ShopContext.jsx (shared state)
-admin/src/          Admin panel: pages/ (Add, Edit, List, Orders), components/ (ProductForm shared by Add and Edit)
+frontend/src/       Storefront: pages/, Components/ (Stylist.jsx, AppStatus.jsx…), Context/ShopContext.jsx (shared state)
+admin/src/          Admin panel: pages/ (Dashboard, Orders, Returns, Products, Coupons, Reviews, Notifications), components/
 ```

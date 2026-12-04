@@ -160,7 +160,7 @@ const sendGatewayRefund = async (order, refund) => {
                 event: "refund_failed",
                 title: `Refund failed for order ${String(order._id).slice(-8).toUpperCase()}`,
                 message: errorMessage(error),
-                link: "/orders",
+                link: "/returns",
             });
         }
         return updated;
@@ -208,7 +208,7 @@ export const markRefundFailed = async (filter, error) => {
             event: "refund_failed",
             title: `Refund failed for order ${String(order._id).slice(-8).toUpperCase()}`,
             message: String(error),
-            link: "/orders",
+            link: "/returns",
         });
     }
     return order;

@@ -2,6 +2,7 @@ import React from 'react'
 import { Link } from 'react-router-dom'
 import { Wordmark } from './Navbar'
 import { CONTACT } from '../utils/store'
+import { useInstallPrompt } from '../utils/install'
 
 const COLUMNS = [
   ['Shop', [['/collection?category=Women', 'Women'], ['/collection?category=Men', 'Men'], ['/collection?category=Kids', 'Kids'], ['/collection', 'Everything']]],
@@ -10,6 +11,9 @@ const COLUMNS = [
 ]
 
 function Footer() {
+  // Shown only when the browser can install the store as an app
+  const { canInstall, install } = useInstallPrompt()
+
   return (
     <footer className='mt-24 bg-sand/70 border-t border-line'>
       <div className='page py-14 grid gap-10 md:grid-cols-[1.6fr_1fr_1fr_1fr]'>
@@ -22,6 +26,12 @@ function Footer() {
             <a href={`tel:${CONTACT.phoneHref}`} className='py-1 hover:underline'>{CONTACT.phone}</a>
             <a href={`mailto:${CONTACT.email}`} className='py-1 hover:underline'>{CONTACT.email}</a>
           </div>
+          {canInstall && (
+            <div className='mt-6'>
+              <button type='button' onClick={install} className='btn btn-outline btn-sm'>Install the app</button>
+              <p className='mt-2 text-xs text-muted'>Opens from your home screen like an app, and loads faster.</p>
+            </div>
+          )}
         </div>
 
         {COLUMNS.map(([heading, links]) => (

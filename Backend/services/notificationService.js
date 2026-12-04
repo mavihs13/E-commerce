@@ -1,5 +1,6 @@
 import userModel from '../models/userModel.js'
 import notificationModel from '../models/notificationModel.js'
+import { toAdmin, toUser } from './realtime.js'
 
 // Creates inbox messages. Everything here is best-effort: a notification must never
 // fail the product save, order change or checkout that triggered it, so failures are
@@ -9,11 +10,22 @@ const logFailure = (error) => console.log('Could not create notification:', erro
 
 const asIds = (userIds) => [...new Set((userIds || []).map((id) => String(id)))]
 
+// Pushes a new message to whoever it is for, if they have the store or admin panel open
+const announce = (notification) => {
+    if (!notification) return notification
+    const live = notification.toJSON ? notification.toJSON() : notification
+    if (live.audience === 'admin') toAdmin('notification', live)
+    else toUser(live.userId, 'notification', live)
+    return notification
+}
+
 // Saves many rows for many customers in one round trip
 const persist = async (docs) => {
     if (docs.length === 0) return []
     try {
-        return await notificationModel.insertMany(docs, { ordered: false })
+        const saved = await notificationModel.insertMany(docs, { ordered: false })
+        saved.forEach(announce)
+        return saved
     } catch (error) {
         logFailure(error)
         return []
@@ -24,7 +36,7 @@ const persist = async (docs) => {
 export const notifyUser = async (userId, payload) => {
     if (!userId) return null
     try {
-        return await notificationModel.create({ ...payload, audience: 'user', userId })
+        return announce(await notificationModel.create({ ...payload, audience: 'user', userId }))
     } catch (error) {
         logFailure(error)
         return null
@@ -63,7 +75,7 @@ export const notifyProductWatchers = async (productId, payload) => {
 // A message for the admin panel. The shop has one admin login, so the inbox is shared.
 export const notifyAdmin = async (payload) => {
     try {
-        return await notificationModel.create({ ...payload, audience: 'admin', userId: undefined })
+        return announce(await notificationModel.create({ ...payload, audience: 'admin', userId: undefined }))
     } catch (error) {
         logFailure(error)
         return null

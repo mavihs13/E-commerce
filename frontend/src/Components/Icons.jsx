@@ -66,3 +66,15 @@ export const ChatIcon = (props) => (
 export const FilterIcon = (props) => (
   <Icon {...props}><path d='M4 7h10M18 7h2M4 17h4M12 17h8' /><circle cx='16' cy='7' r='2' /><circle cx='10' cy='17' r='2' /></Icon>
 )
+
+export const SparkleIcon = (props) => (
+  <Icon {...props}><path d='M12 3.5c.5 3.9 2.6 6 6.5 6.5-3.9.5-6 2.6-6.5 6.5-.5-3.9-2.6-6-6.5-6.5 3.9-.5 6-2.6 6.5-6.5Z' /><path d='M18.5 15.5c.2 1.6 1 2.4 2.5 2.5-1.5.2-2.3 1-2.5 2.5-.2-1.5-1-2.3-2.5-2.5 1.5-.1 2.3-.9 2.5-2.5Z' /></Icon>
+)
+
+export const SendIcon = (props) => (
+  <Icon {...props}><path d='M12 19V5' /><path d='m6 11 6-6 6 6' /></Icon>
+)
+
+export const StopIcon = (props) => (
+  <Icon {...props}><rect x='7' y='7' width='10' height='10' rx='1.5' /></Icon>
+)
