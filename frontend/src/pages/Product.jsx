@@ -5,6 +5,17 @@ import { ShopContext } from '../Context/ShopContext'
 import { assets } from '../assets/assets'
 import RelatedProduct from '../Components/RelatedProduct'
 
+// Shown with "Only N left" when this few or fewer remain
+const LOW_STOCK = 5
+
+const DETAILS = [
+  ['material', 'Material'],
+  ['color', 'Colour'],
+  ['fit', 'Fit'],
+  ['occasion', 'Occasion'],
+  ['care', 'Care'],
+]
+
 function Product() {
   const {productId} = useParams()
   const {products,currency,addToCart} = useContext(ShopContext)
@@ -19,6 +30,7 @@ function Product() {
       if(item._id == productId){
         setProductData(item)
         setImage(item.image[0])
+        setSize('')
         return null;
       }
     })
@@ -30,6 +42,10 @@ function Product() {
     fetchProductData()
   },[productId,products])
 
+
+  const selectedStock = productData && size ? productData.sizes.find((item)=>item.size===size)?.stock ?? 0 : 0
+  const soldOut = productData && productData.sizes.every((item)=>item.stock===0)
+  const details = productData ? DETAILS.filter(([key])=>productData[key]).map(([key, label])=>[label, productData[key]]) : []
 
   return productData ? (
     <div className='border-t-2 pt-10 transition-opacity ease-in duration-500 opacity-100'>
@@ -71,16 +87,33 @@ function Product() {
 
           <div className="flex flex-col gap-4 my-8">
             <p>Select Size</p>
-            <div className=" flex gap-2 ">
-              {productData.sizes.map((item,index)=>(
-                <button onClick={()=>setSize(item)} className={`border py-2 px-4 bg-gray-100 cursor-pointer ${item===size ? 'border-red-500' :''}`} key={index}>{item}</button>
+            <div className=" flex flex-wrap gap-2 ">
+              {productData.sizes.map((item)=>(
+                <button
+                  key={item.size}
+                  onClick={()=>setSize(item.size)}
+                  disabled={item.stock===0}
+                  title={item.stock===0 ? 'Sold out' : undefined}
+                  className={`border py-2 px-4 bg-gray-100 ${item.stock===0 ? 'text-gray-400 line-through cursor-not-allowed' : 'cursor-pointer'} ${item.size===size ? 'border-red-500' :''}`}
+                >
+                  {item.size}
+                </button>
               ))}
 
             </div>
+            {selectedStock > 0 && selectedStock <= LOW_STOCK && (
+              <p className="text-sm text-red-600">Only {selectedStock} left in this size</p>
+            )}
 
           </div>
 
-          <button onClick={()=>addToCart(productData._id,size)} className="bg-black text-white py-3 px-8 text-sm active:bg-gray-700 cursor-pointer">ADD TO CART</button>
+          <button
+            onClick={()=>addToCart(productData._id,size)}
+            disabled={soldOut}
+            className="bg-black text-white py-3 px-8 text-sm active:bg-gray-700 cursor-pointer disabled:bg-gray-400 disabled:cursor-not-allowed"
+          >
+            {soldOut ? 'SOLD OUT' : 'ADD TO CART'}
+          </button>
 
           <hr className='mt-8 sm:w-4/5' />
 
@@ -106,8 +139,17 @@ function Product() {
 
         </div>
         <div className="flex flex-col gap-4 border px-6 py-6 text-sm text-gray-500">
-          <p>Lorem ipsum dolor sit amet consectetur adipisicing elit. Harum architecto minus tenetur sunt numquam vero cumque ipsum perferendis aspernatur pariatur est laudantium nisi, aperiam eligendi!</p>
-          <p>Lorem ipsum dolor sit amet consectetur adipisicing elit. Minima vitae dolorum modi, eveniet numquam voluptatem enim iusto harum architecto nam!</p>
+          <p className="whitespace-pre-line">{productData.description}</p>
+          {details.length > 0 && (
+            <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2">
+              {details.map(([label, value])=>(
+                <React.Fragment key={label}>
+                  <dt className="font-medium text-gray-700">{label}</dt>
+                  <dd className="whitespace-pre-line">{value}</dd>
+                </React.Fragment>
+              ))}
+            </dl>
+          )}
 
         </div>
       </div>

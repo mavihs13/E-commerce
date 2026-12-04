@@ -25,9 +25,35 @@ const ShopContextProvider = (props)=>{
 
     const navigate = useNavigate();
 
+    // How many of this product are left in this size (0 if unknown)
+    const getStock = (itemId, size)=>{
+        const product = products.find((item)=>item._id===itemId)
+        return product?.sizes.find((entry)=>entry.size===size)?.stock ?? 0
+    }
+
+    const stockMessage = (stock)=> stock === 0 ? 'This size is sold out' : `Only ${stock} left in this size`
+
+    // The server has the final word on stock; if it refuses a change, show why and reload the saved cart
+    const syncCart = async (path, body)=>{
+        try {
+            const response = await axios.post(backendUrl + path, body, { headers: { token } })
+            if(!response.data.success && !response.data.authFailed){
+                toast.error(response.data.message)
+                getUserCart(token)
+            }
+        } catch (error) {
+            toast.error(error.message)
+        }
+    }
+
     const addToCart = async (itemId, size)=>{
         if(!size){
             toast.error('Select Product Size');
+            return;
+        }
+        const stock = getStock(itemId, size)
+        if((cartItems[itemId]?.[size] || 0) + 1 > stock){
+            toast.error(stockMessage(stock))
             return;
         }
         let carData = structuredClone(cartItems);
@@ -46,16 +72,7 @@ const ShopContextProvider = (props)=>{
         //console.log("Token:", token);
         //console.log("Cart Data:", carData);
         if(token){
-            try {
-                await axios.post(
-                    backendUrl + '/api/cart/add',
-                    { itemId, size },
-                    { headers: { token } }
-                );
-            } catch (error) {
-                toast.error(error.message)
-                
-            }
+            await syncCart('/api/cart/add', { itemId, size })
         }
     }
 
@@ -76,16 +93,18 @@ const ShopContextProvider = (props)=>{
     }
 
     const updateQuantity = async(itemId,size,quantity)=>{
+        const stock = getStock(itemId, size)
+        if(quantity > stock){
+            toast.error(stockMessage(stock))
+            quantity = stock
+        }
         let carData  = structuredClone(cartItems);
         carData[itemId][size]=quantity;
         setCartItems(carData);
         if(token){
-            try {
-                await axios.post(backendUrl+'/api/cart/update',{itemId,size,quantity},{headers:{token}})
-            } catch (error) {
-                toast.error(error.message)
-            }
+            await syncCart('/api/cart/update', {itemId,size,quantity})
         }
+        return quantity
     }
 
     const getCartAmount = ()=>{
@@ -172,7 +191,7 @@ const ShopContextProvider = (props)=>{
         setShowSearch,
         cartItems,addToCart,
         setCartItems,
-        getCartCount,updateQuantity,
+        getCartCount,updateQuantity,getStock,
         getCartAmount,
         navigate,
         backendUrl,

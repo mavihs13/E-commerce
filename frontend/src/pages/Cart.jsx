@@ -6,7 +6,7 @@ import CartTotal from '../Components/CartTotal';
 
 
 const Cart = () => {
-  const {products,currency,cartItems,updateQuantity,navigate}=useContext(ShopContext)
+  const {products,currency,cartItems,updateQuantity,getStock,navigate}=useContext(ShopContext)
   const [cartData,setCartData] = useState([]);
   useEffect(()=>{
     const tempData = [];
@@ -32,10 +32,13 @@ const Cart = () => {
 
       <div>
         {
-          cartData.map((item,index)=>{
+          cartData.map((item)=>{
             const productData = products.find((product)=>product._id === item._id);
+            // Products still loading, or removed from the store
+            if(!productData) return null;
+            const stock = getStock(item._id, item.size);
             return(
-              <div key={index} className = 'py-4 border-t border-b text-gray-700 grid grid-cols-[4fr_0.5fr_0.5fr] sm:grid-col-[4fr_2fr_o.5fr] item-centre gap-4' >
+              <div key={`${item._id}-${item.size}`} className = 'py-4 border-t border-b text-gray-700 grid grid-cols-[4fr_0.5fr_0.5fr] sm:grid-col-[4fr_2fr_o.5fr] item-centre gap-4' >
                 <div className='flex items-start gap-6'>
                   <img className='w-16 sm:w-20' src={productData.image[0]} alt="" />
                   <div>
@@ -45,10 +48,26 @@ const Cart = () => {
                       <p className='px-2 sm:px-2 sm:py-1 border bg-slate-50'>{item.size}</p>
 
                     </div>
+                    {item.quantity > stock && (
+                      <p className='text-sm text-red-600 mt-2'>{stock === 0 ? 'Sold out' : `Only ${stock} left`}: lower the quantity to check out</p>
+                    )}
                   </div>
 
                 </div>
-                <input onChange={(e)=>e.target.value === '' || e.target.value=== '0'? null : updateQuantity(item._id,item.size,Number(e.target.value))} className='border max-w-20 sm:max-w-20 h-10 px-1 sm:px-2 py-1' type="number" min={1} defaultValue={item.quantity} />
+                <input
+                  onChange={async (e)=>{
+                    if(e.target.value === '' || e.target.value === '0') return;
+                    const input = e.target;
+                    const saved = await updateQuantity(item._id,item.size,Number(input.value));
+                    // updateQuantity caps the quantity at the stock
+                    if(saved !== Number(input.value)) input.value = saved;
+                  }}
+                  className='border max-w-20 sm:max-w-20 h-10 px-1 sm:px-2 py-1'
+                  type="number"
+                  min={1}
+                  max={stock}
+                  defaultValue={item.quantity}
+                />
 
                 <img onClick={()=>updateQuantity(item._id,item.size,0)} className='w-4 mr-4 sm:w-5 cursor-pointer' src={assets.bin_icon} alt="" />
 
