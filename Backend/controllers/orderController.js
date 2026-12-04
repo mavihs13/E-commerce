@@ -2,6 +2,7 @@ import crypto from 'crypto'
 import orderModel from "../models/orderModel.js";
 import userModel from "../models/userModel.js";
 import { buildOrderItems, deliveryCharge } from "../utils/orderPricing.js";
+import { reserveStock, releaseStock } from "../utils/stock.js";
 import Stripe from 'stripe'
 import Razorpay from 'razorpay'
 
@@ -36,6 +37,37 @@ const markPaid = async (order, userId) => {
     await userModel.findByIdAndUpdate(userId, { cartData: {} })
 }
 
+// Prices the cart from the database, takes the items out of stock and saves the order.
+// If saving fails, the stock is put back.
+const createOrder = async ({ userId, items, address, paymentMethod }) => {
+    const { items: orderItems, amount } = await buildOrderItems(items)
+    await reserveStock(orderItems)
+    try {
+        return await orderModel.create({
+            userId,
+            items: orderItems,
+            amount,
+            address,
+            paymentMethod,
+            payment: false,
+            date: Date.now()
+        })
+    } catch (error) {
+        await releaseStock(orderItems)
+        throw error
+    }
+}
+
+// Removes an unpaid online order and puts its items back in stock.
+// Only the call that actually deletes the order releases the stock, so two
+// verify requests arriving together can't return it twice.
+const cancelUnpaidOrder = async (orderId) => {
+    const order = await orderModel.findOneAndDelete({ _id: orderId, payment: false })
+    if (order) {
+        await releaseStock(order.items)
+    }
+}
+
 
 // Placing Order using COD method
 
@@ -44,20 +76,7 @@ const placeOrder = async(req,res)=>{
     try {
         const { items, address } = req.body;
         const userId = req.userId;
-        const { items: orderItems, amount } = await buildOrderItems(items)
-
-        const orderData = {
-            userId,
-            items: orderItems,
-            amount,
-            address,
-            paymentMethod:"COD",
-            payment: false,
-            date:Date.now()
-        }
-
-        const newOrder = new orderModel(orderData)
-        await newOrder.save();
+        await createOrder({ userId, items, address, paymentMethod: "COD" })
 
         await userModel.findByIdAndUpdate(userId,{cartData:{}})
 
@@ -79,22 +98,9 @@ const placeOrderStrip = async(req,res)=>{
         const { items, address } = req.body;
         const userId = req.userId;
         const { origin }= req.headers;
-        const { items: orderItems, amount } = await buildOrderItems(items)
+        const newOrder = await createOrder({ userId, items, address, paymentMethod: "Stripe" })
 
-        const orderData = {
-            userId,
-            items: orderItems,
-            amount,
-            address,
-            paymentMethod:"Stripe",
-            payment: false,
-            date:Date.now()
-        }
-
-        const newOrder = new orderModel(orderData)
-        await newOrder.save();
-
-        const line_items = orderItems.map((item)=>({
+        const line_items = newOrder.items.map((item)=>({
             price_data:{
                 currency:currency,
                 product_data:{
@@ -128,7 +134,7 @@ const placeOrderStrip = async(req,res)=>{
 
             res.json({success:true,session_url:session.url})
         } catch (error) {
-            await orderModel.findByIdAndDelete(newOrder._id)
+            await cancelUnpaidOrder(newOrder._id)
             throw error
         }
 
@@ -168,7 +174,7 @@ const verifyStripe = async(req,res)=>{
         if (session.status === 'open') {
             await stripe.checkout.sessions.expire(session.id)
         }
-        await orderModel.findByIdAndDelete(order._id)
+        await cancelUnpaidOrder(order._id)
         res.json({ success: false, message: 'Payment was not completed' })
     } catch (error) {
         console.log(error)
@@ -183,22 +189,11 @@ const placeOrderRazorpay = async(req,res)=>{
         const razorpay = getRazorpay()
         const { items, address } = req.body;
         const userId = req.userId;
-        const { items: orderItems, amount } = await buildOrderItems(items)
-
-        const newOrder = new orderModel({
-            userId,
-            items: orderItems,
-            amount,
-            address,
-            paymentMethod: "Razorpay",
-            payment: false,
-            date: Date.now()
-        })
-        await newOrder.save()
+        const newOrder = await createOrder({ userId, items, address, paymentMethod: "Razorpay" })
 
         try {
             const razorpayOrder = await razorpay.orders.create({
-                amount: Math.round(amount * 100),
+                amount: Math.round(newOrder.amount * 100),
                 currency: currency.toUpperCase(),
                 receipt: String(newOrder._id)
             })
@@ -213,7 +208,7 @@ const placeOrderRazorpay = async(req,res)=>{
                 keyId: process.env.RAZORPAY_KEY_ID
             })
         } catch (error) {
-            await orderModel.findByIdAndDelete(newOrder._id)
+            await cancelUnpaidOrder(newOrder._id)
             throw error
         }
     } catch (error) {
@@ -245,7 +240,7 @@ const verifyRazorpay = async(req,res)=>{
                 await markPaid(order, userId)
                 return res.json({ success: true })
             }
-            await orderModel.findByIdAndDelete(order._id)
+            await cancelUnpaidOrder(order._id)
             return res.json({ success: false, message: 'Payment cancelled' })
         }
 

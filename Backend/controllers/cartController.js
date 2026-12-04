@@ -1,4 +1,19 @@
 import userModel from "../models/userModel.js";
+import productModel from "../models/productModel.js";
+
+// Returns why `quantity` of this product and size can't go in the cart, or null if it can
+const stockProblem = async (itemId, size, quantity) => {
+    const product = await productModel.findById(itemId, { name: 1, sizes: 1 });
+    if (!product) return "This product is no longer available";
+    const entry = product.sizes.find((item) => item.size === size);
+    if (!entry) return `Size ${size} is not available for ${product.name}`;
+    if (quantity > entry.stock) {
+        return entry.stock === 0
+            ? `${product.name} in size ${size} is sold out`
+            : `Only ${entry.stock} left of ${product.name} in size ${size}`;
+    }
+    return null;
+};
 
 // Add product to user cart
 const addToCart = async (req, res) => {
@@ -8,6 +23,11 @@ const addToCart = async (req, res) => {
 
         const userData = await userModel.findById(userId);
         let cartData = userData.cartData;
+
+        const problem = await stockProblem(itemId, size, (cartData[itemId]?.[size] || 0) + 1);
+        if (problem) {
+            return res.json({ success: false, message: problem });
+        }
 
         if (cartData[itemId]) {
             if (cartData[itemId][size]) {
@@ -40,6 +60,14 @@ const updateCart = async (req, res) => {
     try {
         const { itemId, size, quantity } = req.body;
         const userId = req.userId;
+
+        // Removing an item (quantity 0) is always allowed, even for a deleted product
+        if (quantity > 0) {
+            const problem = await stockProblem(itemId, size, quantity);
+            if (problem) {
+                return res.json({ success: false, message: problem });
+            }
+        }
 
         const userData = await userModel.findById(userId);
         let cartData = userData.cartData;

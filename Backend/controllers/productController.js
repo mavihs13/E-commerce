@@ -3,73 +3,231 @@ import productModel from "../models/productModel.js";
 import orderModel from "../models/orderModel.js";
 import { getPublicIdFromUrl } from "../utils/cloudinaryImage.js";
 
+const IMAGE_SLOTS = ["image1", "image2", "image3", "image4"];
+const SIZE_ORDER = ["XS", "S", "M", "L", "XL", "XXL", "XXXL"];
+
+// Uploaded files by slot: [file or undefined] x 4
+const uploadedFiles = (files = {}) => IMAGE_SLOTS.map((slot) => files[slot]?.[0]);
+
+// Uploads the files to Cloudinary, keeping their slots: [url or undefined] x 4
+const uploadImages = (files) =>
+    Promise.all(
+        files.map(async (file) => {
+            if (!file) return undefined;
+            const result = await cloudinary.uploader.upload(file.path, { resource_type: "image" });
+            return result.secure_url;
+        })
+    );
+
+const destroyImages = async (urls) => {
+    const results = await Promise.allSettled(
+        urls
+            .map(getPublicIdFromUrl)
+            .filter(Boolean)
+            .map((publicId) => cloudinary.uploader.destroy(publicId))
+    );
+    results
+        .filter((result) => result.status === "rejected")
+        .forEach((result) => console.log("Cloudinary image delete failed:", result.reason));
+};
+
+// Orders keep a copy of each product, images included, so an image is only
+// deleted from Cloudinary when no order shows it
+const destroyImagesNotInOrders = async (urls) => {
+    if (urls.length === 0) return;
+    const orders = await orderModel.find({ "items.image": { $in: urls } }, { "items.image": 1 }).lean();
+    const used = new Set(orders.flatMap((order) => order.items.flatMap((item) => item.image || [])));
+    await destroyImages(urls.filter((url) => !used.has(url)));
+};
+
+// The validated form fields, as stored on the product
+const productFields = (body) => ({
+    name: body.name,
+    description: body.description,
+    price: body.price,
+    category: body.category,
+    subCategory: body.subCategory,
+    sizes: body.sizes,
+    bestSeller: body.bestSeller,
+    material: body.material,
+    color: body.color,
+    fit: body.fit,
+    occasion: body.occasion,
+    care: body.care,
+});
 
 // function for add product
 const addProduct = async(req,res)=>{
     try {
-        const {name,description,price,category,subCategory,sizes,bestSeller} = req.body;
-
-        const image1 =req.files.image1 && req.files.image1[0];
-        const image2 =req.files.image2 && req.files.image2[0];
-        const image3 =req.files.image3 && req.files.image3[0];
-        const image4 = req.files.image4 && req.files.image4[0];
-
-
-        //only shows define image , and also help to store in cloudinary
-        const images = [image1,image2,image3,image4].filter((item)=>item !==undefined)
-
-        //store in cloudinary
-        const imagesUrl = await Promise.all(
-            images.map(async(item)=>{
-                let result =  await cloudinary.uploader.upload(item.path,{resource_type:'image'})
-                return result.secure_url
-            })
-        )
-
-        const productData ={
-            name,
-            description,
-            price:Number(price),
-            category,
-            subCategory,
-            sizes:JSON.parse(sizes),
-            bestSeller:bestSeller==="true" ? true : false,
-            image:imagesUrl,
-            date:Date.now()
+        const files = uploadedFiles(req.files);
+        if (!files.some(Boolean)) {
+            return res.json({ success: false, message: "Add at least one image" });
         }
 
-        //console.log(productData);
-        
+        const imagesUrl = (await uploadImages(files)).filter(Boolean);
 
-        const product = new productModel(productData);
+        const product = new productModel({
+            ...productFields(req.body),
+            image: imagesUrl,
+            date: Date.now(),
+        });
         await product.save();
 
-        // console.log(name,description,price,category,subCategory,sizes,bestSeller);
-        // console.log(imagesUrl);
         res.json({success:true , message:"product add successfully"})
-        
 
     } catch (error) {
         console.log(error);
         res.json({success:false,message:error.message})
-        
     }
 }
 
-//function for list product
+// function for editing a product
+// Each of the four image slots keeps its current image (named in `images`),
+// gets a newly uploaded file, or is emptied. Images no longer used are deleted.
+const updateProduct = async (req, res) => {
+    try {
+        const { id, images: keptImages } = req.body;
 
+        const product = await productModel.findById(id);
+        if (!product) {
+            return res.json({ success: false, message: "product not found" });
+        }
+
+        // Only the product's own images can be kept, so it can't be pointed at any other URL
+        if (keptImages.some((url) => url && !product.image.includes(url))) {
+            return res.json({ success: false, message: "Unknown image" });
+        }
+
+        const files = uploadedFiles(req.files);
+        if (!IMAGE_SLOTS.some((_, slot) => files[slot] || keptImages[slot])) {
+            return res.json({ success: false, message: "Add at least one image" });
+        }
+
+        const uploaded = await uploadImages(files);
+        const oldImages = [...product.image];
+        const image = IMAGE_SLOTS.map((_, slot) => uploaded[slot] || keptImages[slot]).filter(Boolean);
+
+        Object.assign(product, productFields(req.body), { image });
+        try {
+            await product.save();
+        } catch (error) {
+            await destroyImages(uploaded.filter(Boolean));
+            throw error;
+        }
+
+        await destroyImagesNotInOrders(oldImages.filter((url) => !image.includes(url)));
+
+        res.json({ success: true, message: "product updated", product });
+    } catch (error) {
+        console.log(error);
+        res.json({ success: false, message: error.message });
+    }
+};
+
+const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+const SORTS = {
+    newest: { date: -1, _id: -1 },
+    "price-asc": { price: 1, _id: 1 },
+    "price-desc": { price: -1, _id: 1 },
+};
+
+//function for list product
+// With no query parameters this returns every product, as it always has.
+// Filters: q (search), category, subCategory, size and color (comma-separated lists),
+// minPrice, maxPrice, bestSeller=true, inStock=true. Order with sort.
+// Passing page or limit returns one page plus total and pages.
 const listProducts = async(req,res)=>{
 
     try {
-        const products = await productModel.find({})
-        res.json({success:true,products})
+        const { q, category, subCategory, size, color, minPrice, maxPrice, bestSeller, inStock, sort, page, limit } = req.query;
+
+        let filter = {};
+        if (category?.length) filter.category = { $in: category };
+        if (subCategory?.length) filter.subCategory = { $in: subCategory };
+        if (color?.length) filter.color = { $in: color };
+        if (bestSeller) filter.bestSeller = true;
+        if (size?.length) {
+            // Only sizes that are actually in stock count
+            filter.sizes = { $elemMatch: { size: { $in: size }, stock: { $gt: 0 } } };
+        } else if (inStock) {
+            filter["sizes.stock"] = { $gt: 0 };
+        }
+        if (minPrice !== undefined || maxPrice !== undefined) {
+            filter.price = {};
+            if (minPrice !== undefined) filter.price.$gte = minPrice;
+            if (maxPrice !== undefined) filter.price.$lte = maxPrice;
+        }
+
+        // Whole words use the text index and rank the best matches first. When nothing
+        // matches (say a half-typed word, "shi"), fall back to a substring match on the name.
+        let textSearch = false;
+        if (q) {
+            const textFilter = { ...filter, $text: { $search: q } };
+            if (await productModel.exists(textFilter)) {
+                filter = textFilter;
+                textSearch = true;
+            } else {
+                filter.name = { $regex: escapeRegex(q), $options: "i" };
+            }
+        }
+
+        let order = SORTS[sort];
+        if (!order && (sort === "relevant" || textSearch)) {
+            order = textSearch ? { score: { $meta: "textScore" }, _id: 1 } : SORTS.newest;
+        }
+
+        const query = productModel.find(filter);
+        if (order) query.sort(order);
+
+        if (page === undefined && limit === undefined) {
+            const products = await query;
+            return res.json({ success: true, products });
+        }
+
+        const perPage = limit ?? 12;
+        const currentPage = page ?? 1;
+        const [products, total] = await Promise.all([
+            query.skip((currentPage - 1) * perPage).limit(perPage),
+            productModel.countDocuments(filter),
+        ]);
+
+        res.json({
+            success: true,
+            products,
+            total,
+            page: currentPage,
+            pages: Math.max(1, Math.ceil(total / perPage)),
+        });
     } catch (error) {
         console.log(error);
         res.json({success:false,message:error.message});
-        
     }
 
 }
+
+// The choices the store offers as filters, taken from the products that exist
+const productFilters = async (req, res) => {
+    try {
+        const [colors, sizes, prices] = await Promise.all([
+            productModel.distinct("color"),
+            productModel.distinct("sizes.size"),
+            productModel.aggregate([{ $group: { _id: null, min: { $min: "$price" }, max: { $max: "$price" } } }]),
+        ]);
+
+        const rank = (size) => (SIZE_ORDER.includes(size) ? SIZE_ORDER.indexOf(size) : SIZE_ORDER.length);
+        res.json({
+            success: true,
+            colors: colors.filter(Boolean).sort((a, b) => a.localeCompare(b)),
+            sizes: sizes.sort((a, b) => rank(a) - rank(b) || a.localeCompare(b)),
+            minPrice: prices[0]?.min ?? 0,
+            maxPrice: prices[0]?.max ?? 0,
+        });
+    } catch (error) {
+        console.log(error);
+        res.json({ success: false, message: error.message });
+    }
+};
 
 //function for removing product
  const removeProduct = async(req,res)=>{
@@ -84,15 +242,7 @@ const listProducts = async(req,res)=>{
         // Older orders store the product id as a string, newer ones as an ObjectId.
         const usedInOrders = await orderModel.exists({'items._id':{$in:[product._id,String(product._id)]}})
         if (!usedInOrders) {
-            const results = await Promise.allSettled(
-                product.image
-                    .map(getPublicIdFromUrl)
-                    .filter(Boolean)
-                    .map((publicId)=>cloudinary.uploader.destroy(publicId))
-            )
-            results
-                .filter((result)=>result.status === 'rejected')
-                .forEach((result)=>console.log("Cloudinary image delete failed:", result.reason))
+            await destroyImages(product.image)
         }
 
         res.json({success:true,message:"product removed successfully"})
@@ -108,8 +258,11 @@ const listProducts = async(req,res)=>{
     try {
         const {productId} = req.body;
 
-    const product = await productModel.findById(productId);
-    res.json({success:true,product})
+        const product = await productModel.findById(productId);
+        if (!product) {
+            return res.json({ success: false, message: "product not found" });
+        }
+        res.json({success:true,product})
     } catch (error) {
         console.log(error);
         res.json({success:false,message:error.message});
@@ -117,4 +270,4 @@ const listProducts = async(req,res)=>{
 
  }
 
- export {listProducts,addProduct,removeProduct,singleproduct};
+ export {listProducts,addProduct,updateProduct,removeProduct,singleproduct,productFilters};

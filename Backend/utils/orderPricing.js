@@ -5,12 +5,15 @@ export const deliveryCharge = 10;
 
 // Prices the cart from product records, so the browser can't change what an order costs.
 // requestedItems come from the client; only _id, size and quantity are used from them.
+// Stock is checked here to give a clear message; reserveStock (utils/stock.js) is what
+// actually guarantees it, since another order can take the stock in the meantime.
 export const priceItems = (requestedItems, productsById) => {
     if (!Array.isArray(requestedItems) || requestedItems.length === 0) {
         throw new Error("Your cart is empty");
     }
 
     let subtotal = 0;
+    const wanted = new Map();
     const items = requestedItems.map((requested) => {
         const product = productsById.get(String(requested?._id));
         if (!product) {
@@ -21,12 +24,26 @@ export const priceItems = (requestedItems, productsById) => {
         if (!Number.isInteger(quantity) || quantity < 1) {
             throw new Error(`Invalid quantity for ${product.name}`);
         }
-        if (!product.sizes.includes(requested.size)) {
+        const size = product.sizes.find((entry) => entry.size === requested.size);
+        if (!size) {
             throw new Error(`Size ${requested.size} is not available for ${product.name}`);
         }
 
+        const key = `${product._id}|${size.size}`;
+        const total = (wanted.get(key) || 0) + quantity;
+        wanted.set(key, total);
+        if (size.stock === 0) {
+            throw new Error(`${product.name} in size ${size.size} is sold out`);
+        }
+        if (total > size.stock) {
+            throw new Error(`Only ${size.stock} left of ${product.name} in size ${size.size}`);
+        }
+
         subtotal += product.price * quantity;
-        return { ...product.toObject(), size: requested.size, quantity };
+        // The order keeps a copy of the product as it was, without the live stock counts
+        // eslint-disable-next-line no-unused-vars
+        const { sizes, ...snapshot } = product.toObject();
+        return { ...snapshot, size: size.size, quantity };
     });
 
     return { items, amount: subtotal + deliveryCharge };

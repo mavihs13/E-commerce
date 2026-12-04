@@ -32,7 +32,11 @@ export const createProduct = (overrides = {}) =>
         image: ["https://res.cloudinary.com/demo/image/upload/v1712345678/shop/shirt.jpg"],
         category: "Men",
         subCategory: "Topwear",
-        sizes: ["S", "M", "L"],
+        sizes: [
+            { size: "S", stock: 10 },
+            { size: "M", stock: 10 },
+            { size: "L", stock: 10 },
+        ],
         bestSeller: false,
         date: Date.now(),
         ...overrides,

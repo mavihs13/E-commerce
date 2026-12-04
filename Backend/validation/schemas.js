@@ -33,27 +33,88 @@ export const cartUpdateSchema = z.object({
 
 // ---------- products ----------
 
-// Sent as multipart form fields, so every value arrives as a string
+// Multipart form fields arrive as strings; this parses one holding JSON, then checks the result
+const jsonField = (schema, message) =>
+    z
+        .string()
+        .transform((value, ctx) => {
+            try {
+                return JSON.parse(value);
+            } catch {
+                ctx.addIssue({ code: "custom", message });
+                return z.NEVER;
+            }
+        })
+        .pipe(schema);
+
+const sizeStockSchema = z.object({
+    size: text.max(10),
+    stock: z.number().int("Stock must be a whole number").min(0, "Stock can't be negative").max(100000),
+});
+
+const sizesSchema = jsonField(
+    z
+        .array(sizeStockSchema)
+        .min(1, "Select at least one size")
+        .max(20)
+        .refine((sizes) => new Set(sizes.map((entry) => entry.size)).size === sizes.length, "Each size can only be listed once"),
+    "Select at least one size",
+);
+
+const detail = z.string().trim().max(300).optional();
+
 export const addProductSchema = z.object({
     name: text.max(200),
     description: text.max(5000),
     price: z.coerce.number().positive("Price must be more than 0"),
     category: text,
     subCategory: text,
-    sizes: z.string().refine((value) => {
-        try {
-            const sizes = JSON.parse(value);
-            return Array.isArray(sizes) && sizes.length > 0 && sizes.every((size) => typeof size === "string");
-        } catch {
-            return false;
-        }
-    }, "Select at least one size"),
-    bestSeller: z.enum(["true", "false"]).optional(),
+    sizes: sizesSchema,
+    bestSeller: z
+        .enum(["true", "false"])
+        .optional()
+        .transform((value) => value === "true"),
+    material: detail,
+    color: detail,
+    fit: detail,
+    occasion: detail,
+    care: z.string().trim().max(1000).optional(),
+});
+
+// images lists the four image slots in order: an image the product already has, or null.
+// A file uploaded as imageN replaces slot N.
+export const updateProductSchema = addProductSchema.extend({
+    id: objectId,
+    images: jsonField(z.array(z.string().nullable()).max(4), "Invalid images"),
 });
 
 export const removeProductSchema = z.object({ id: objectId });
 
 export const singleProductSchema = z.object({ productId: objectId });
+
+// Query string of GET /api/product/list. Lists are comma separated: ?size=S,M
+const csv = z
+    .string()
+    .transform((value) => value.split(",").map((item) => item.trim()).filter(Boolean))
+    .pipe(z.array(z.string().max(50)).max(20));
+
+export const PRODUCT_SORTS = ["relevant", "newest", "price-asc", "price-desc"];
+
+export const listProductsQuerySchema = z
+    .object({
+        q: z.string().trim().max(100).optional(),
+        category: csv.optional(),
+        subCategory: csv.optional(),
+        size: csv.optional(),
+        color: csv.optional(),
+        minPrice: z.coerce.number().min(0).optional(),
+        maxPrice: z.coerce.number().min(0).optional(),
+        bestSeller: z.enum(["true"]).optional(),
+        inStock: z.enum(["true"]).optional(),
+        sort: z.enum(PRODUCT_SORTS, "Invalid sort").optional(),
+        page: z.coerce.number().int().min(1).optional(),
+        limit: z.coerce.number().int().min(1).max(48).optional(),
+    });
 
 // ---------- orders ----------
 
