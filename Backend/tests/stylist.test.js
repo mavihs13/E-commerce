@@ -268,9 +268,14 @@ describe("stylist chat", () => {
         setStylistClient(fakeClient([{ blocks: [text("Hi")] }]));
         const endsWithReply = await api().post("/api/stylist/chat").send({ messages: [{ role: "user", content: "Hi" }, { role: "assistant", content: "Hello" }] });
         expect(endsWithReply.body).toEqual({ success: false, message: "messages: The conversation must start and end with a message from the shopper" });
+        const missing = await api().post("/api/stylist/chat").send({});
+        expect(missing.status).toBe(200);
+        expect(missing.body).toMatchObject({ success: false });
+        expect(missing.body.message).toMatch(/^messages:/);
         const tooLong = await api().post("/api/stylist/chat").send({ messages: ask("x".repeat(1001)) });
         expect(tooLong.body.message).toBe("messages: Messages can be up to 1000 characters");
         const empty = await api().post("/api/stylist/chat").send({ messages: [] });
+        expect(empty.status).toBe(200);
         expect(empty.body.success).toBe(false);
     });
 

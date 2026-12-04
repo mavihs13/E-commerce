@@ -340,11 +340,13 @@ export const stylistChatSchema = z
             .min(1)
             .max(40),
     })
-    .refine((body) => body.messages[0].role === "user" && body.messages.at(-1).role === "user", {
+    .refine((body) => Array.isArray(body.messages) && body.messages[0]?.role === "user" && body.messages.at(-1)?.role === "user", {
         message: "The conversation must start and end with a message from the shopper",
         path: ["messages"],
     })
-    .refine((body) => body.messages.every((message) => message.role !== "user" || message.content.length <= 1000), {
+    .refine((body) => !Array.isArray(body.messages) || body.messages.every((message) =>
+        !message || message.role !== "user" || typeof message.content !== "string" || message.content.length <= 1000
+    ), {
         message: "Messages can be up to 1000 characters",
         path: ["messages"],
     });
