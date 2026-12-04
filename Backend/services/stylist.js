@@ -1,17 +1,14 @@
-import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import productModel from "../models/productModel.js";
 import { escapeRegex } from "../utils/escapeRegex.js";
 
 // The shop's AI stylist: a chat that finds clothes in this store's catalogue and shows them
-// as product cards. Claude answers; two tools give it read-only access to the catalogue.
+// as product cards. Gemini answers; two tools give it read-only access to the catalogue.
 //
-// Settings: ANTHROPIC_API_KEY turns it on. STYLIST_ENABLED=false turns it off;
-// STYLIST_MODEL and STYLIST_EFFORT override the model and effort level.
+// Settings: GOOGLE_API_KEY turns it on. STYLIST_ENABLED=false turns it off;
+// STYLIST_MODEL overrides the default model.
 
-export const STYLIST_MODEL = process.env.STYLIST_MODEL || "claude-opus-5-5";
-// Chat answers are short; low effort keeps them quick
-const EFFORT = process.env.STYLIST_EFFORT || "low";
+export const STYLIST_MODEL = process.env.STYLIST_MODEL || "gemini-3.8-flash";
 // Search, show, answer is three rounds; a few more allow a second search
 const MAX_ROUNDS = 6;
 const MAX_RESULTS = 8;
@@ -67,6 +64,14 @@ const TOOLS = [
         },
     },
 ];
+
+const GEMINI_TOOLS = [{
+    functionDeclarations: TOOLS.map(({ name, description, input_schema }) => ({
+        name,
+        description,
+        parametersJsonSchema: input_schema,
+    })),
+}];
 
 // The model's tool inputs are checked before anything runs
 const searchInput = z.object({
@@ -156,15 +161,15 @@ export const findCards = async (ids) => {
     return valid.map((id) => byId.get(id)).filter((product) => product && inStock(product).length > 0).map(toCard);
 };
 
-const runTool = async (block, send) => {
-    if (block.name === "search_products") {
-        const input = searchInput.safeParse(block.input);
+const runTool = async ({ name, input: rawInput }, send) => {
+    if (name === "search_products") {
+        const input = searchInput.safeParse(rawInput);
         if (!input.success) return { content: `Invalid search: ${input.error.issues[0].message}`, is_error: true };
         const results = await searchProducts(input.data);
         return { content: results.length ? JSON.stringify(results) : "No products in stock match. Try fewer filters or other words." };
     }
-    if (block.name === "show_products") {
-        const input = showInput.safeParse(block.input);
+    if (name === "show_products") {
+        const input = showInput.safeParse(rawInput);
         if (!input.success) return { content: `Invalid ids: ${input.error.issues[0].message}`, is_error: true };
         const cards = await findCards(input.data.product_ids);
         if (cards.length === 0) return { content: "None of those ids are products in stock. Use ids from search_products.", is_error: true };
@@ -172,7 +177,7 @@ const runTool = async (block, send) => {
         const missing = input.data.product_ids.length - cards.length;
         return { content: `Shown to the shopper: ${cards.map((card) => card.name).join("; ")}.${missing ? ` ${missing} id(s) were not found or are sold out and were left out.` : ""}` };
     }
-    return { content: `Unknown tool ${block.name}`, is_error: true };
+    return { content: `Unknown tool ${name}`, is_error: true };
 };
 
 // Earlier replies carry the ids of the cards they showed, so the model can refer back to them
@@ -196,11 +201,13 @@ const findCardsAnyStock = async (ids) => {
 
 export class StylistError extends Error {}
 
-// Friendly words for each kind of failure; details go to the server log
+// Friendly words for each kind of failure; only safe error metadata goes to the log
 const failureMessage = (error) => {
-    if (error instanceof Anthropic.RateLimitError) return "Lots of people are asking the stylist right now. Try again in a minute.";
-    if (error instanceof Anthropic.AuthenticationError || error instanceof Anthropic.PermissionDeniedError) return "The stylist isn't available right now.";
-    if (error instanceof Anthropic.APIError) return "The stylist couldn't answer just now. Try again.";
+    const code = String(error?.status ?? error?.code ?? "").toUpperCase();
+    if (code === "429" || code.includes("RESOURCE_EXHAUSTED")) return "Lots of people are asking the stylist right now. Try again in a minute.";
+    if (["401", "403"].includes(code) || code.includes("UNAUTHENTICATED") || code.includes("PERMISSION_DENIED")) {
+        return "The stylist isn't available right now.";
+    }
     if (error instanceof StylistError) return error.message;
     return "The stylist couldn't answer just now. Try again.";
 };
@@ -208,66 +215,89 @@ const failureMessage = (error) => {
 // Runs one shopper message through the model, searching and showing products as it goes.
 // send(event, data) streams to the browser: "status", "text", "products", then "done" or "error".
 export const runStylist = async ({ client, messages, send, signal }) => {
-    const conversation = await toApiMessages(messages);
+    const conversation = (await toApiMessages(messages)).map((message) => ({
+        role: message.role === "assistant" ? "model" : "user",
+        parts: [{ text: message.content }],
+    }));
     const usage = { input: 0, output: 0, cacheRead: 0, rounds: 0 };
     let wroteText = false;
 
     try {
         for (let round = 0; round < MAX_ROUNDS; round += 1) {
             usage.rounds += 1;
-            const stream = client.beta.messages.stream(
-                {
-                    model: STYLIST_MODEL,
-                    max_tokens: 16000,
-                    // On a refusal the API retries on a fallback model it picks by refusal category
-                    betas: ["server-side-fallback-2026-07-01"],
-                    fallbacks: "default",
-                    output_config: { effort: EFFORT },
-                    // Caches the system prompt, tools and the conversation so far between rounds
-                    cache_control: { type: "ephemeral" },
-                    system: SYSTEM,
-                    tools: TOOLS,
-                    messages: conversation,
+            const stream = await client.models.generateContentStream({
+                model: STYLIST_MODEL,
+                contents: conversation,
+                config: {
+                    abortSignal: signal,
+                    maxOutputTokens: 4096,
+                    systemInstruction: SYSTEM,
+                    tools: GEMINI_TOOLS,
                 },
-                { signal },
-            );
-
+            });
             let startedRound = false;
+            let roundText = "";
+            let finishReason = "";
+            let blocked = false;
+            const functionCalls = new Map();
             for await (const event of stream) {
-                if (event.type === "content_block_start" && event.content_block.type === "tool_use") {
-                    send("status", { text: event.content_block.name === "search_products" ? "Looking through the shop…" : "Picking out the best ones…" });
-                } else if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
-                    // Text from a later round starts a new paragraph
-                    const text = !startedRound && wroteText ? `\n\n${event.delta.text}` : event.delta.text;
-                    startedRound = true;
-                    wroteText = true;
-                    send("text", { text });
+                blocked ||= Boolean(event.promptFeedback?.blockReason);
+                const candidate = event.candidates?.[0];
+                if (candidate?.finishReason) finishReason = candidate.finishReason;
+                for (const part of candidate?.content?.parts || []) {
+                    if (part.text && !part.thought) {
+                        const text = !startedRound && wroteText ? `\n\n${part.text}` : part.text;
+                        startedRound = true;
+                        wroteText = true;
+                        roundText += part.text;
+                        send("text", { text });
+                    }
+                    if (part.functionCall?.name) {
+                        const call = part.functionCall;
+                        const key = call.id || `${call.name}:${JSON.stringify(call.args || {})}`;
+                        if (!functionCalls.has(key)) {
+                            functionCalls.set(key, call);
+                            send("status", { text: call.name === "search_products" ? "Looking through the shop…" : "Picking out the best ones…" });
+                        }
+                    }
+                }
+                if (event.usageMetadata) {
+                    usage.input = event.usageMetadata.promptTokenCount ?? usage.input;
+                    usage.output = event.usageMetadata.candidatesTokenCount ?? usage.output;
+                    usage.cacheRead = event.usageMetadata.cachedContentTokenCount ?? usage.cacheRead;
                 }
             }
-            const message = await stream.finalMessage();
-            usage.input += message.usage.input_tokens ?? 0;
-            usage.output += message.usage.output_tokens ?? 0;
-            usage.cacheRead += message.usage.cache_read_input_tokens ?? 0;
 
-            if (message.stop_reason === "refusal") {
+            const toolCalls = [...functionCalls.values()];
+            if (blocked || ["SAFETY", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII"].includes(finishReason)) {
                 if (!wroteText) send("text", { text: "I can't help with that one. Ask me about clothes, sizes or outfits from the shop." });
                 break;
             }
-
-            const toolUses = message.content.filter((block) => block.type === "tool_use");
             // A tool call cut off by the length limit may look complete; don't act on it
-            if (message.stop_reason === "max_tokens" && toolUses.length > 0) {
+            if (finishReason === "MAX_TOKENS" && toolCalls.length > 0) {
                 throw new StylistError("The stylist couldn't finish that answer. Try asking more simply.");
             }
-            if (message.stop_reason !== "tool_use" || toolUses.length === 0) break;
+            if (toolCalls.length === 0) break;
 
-            conversation.push({ role: "assistant", content: message.content });
+            conversation.push({
+                role: "model",
+                parts: [
+                    ...(roundText ? [{ text: roundText }] : []),
+                    ...toolCalls.map((call) => ({ functionCall: call })),
+                ],
+            });
             const results = [];
-            for (const block of toolUses) {
-                const result = await runTool(block, send);
-                results.push({ type: "tool_result", tool_use_id: block.id, ...result });
+            for (const call of toolCalls) {
+                const result = await runTool({ name: call.name, input: call.args || {} }, send);
+                results.push({
+                    functionResponse: {
+                        name: call.name,
+                        ...(call.id ? { id: call.id } : {}),
+                        response: result.is_error ? { error: result.content } : { output: result.content },
+                    },
+                });
             }
-            conversation.push({ role: "user", content: results });
+            conversation.push({ role: "user", parts: results });
 
             if (round === MAX_ROUNDS - 1 && !wroteText) {
                 send("text", { text: "I've found a few things above. Tell me more about what you're after and I'll narrow it down." });
@@ -275,10 +305,10 @@ export const runStylist = async ({ client, messages, send, signal }) => {
         }
         send("done", {});
     } catch (error) {
-        if (error instanceof Anthropic.APIUserAbortError || signal?.aborted) return;
-        console.log("Stylist failed:", error);
+        if (signal?.aborted) return;
+        console.log("Stylist failed:", { name: error?.name, status: error?.status, code: error?.code });
         send("error", { message: failureMessage(error) });
     } finally {
-        console.log(`Stylist: ${usage.rounds} round(s), ${usage.input} input tokens (${usage.cacheRead} from cache), ${usage.output} output tokens`);
+        console.log(`Stylist: ${usage.rounds} round(s), ${usage.input} input tokens (${usage.cacheRead} cached), ${usage.output} output tokens`);
     }
 };

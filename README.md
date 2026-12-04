@@ -1,6 +1,6 @@
 # Z-Collections
 
-A full-stack clothing store built with the MERN stack. It has three parts: a customer storefront, an admin panel and a REST API. Payments work by UPI and card (Razorpay, Stripe) or cash on delivery. On top of that there are live order updates, an AI stylist powered by Claude, and an installable offline-capable app.
+A full-stack clothing store built with the MERN stack. It has three parts: a customer storefront, an admin panel and a REST API. Payments work by UPI and card (Razorpay, Stripe) or cash on delivery. On top of that there are live order updates, an AI stylist powered by Google Gemini, and an installable offline-capable app.
 
 [![CI](https://github.com/mavihs13/E-commerce/actions/workflows/ci.yml/badge.svg)](https://github.com/mavihs13/E-commerce/actions/workflows/ci.yml)
 ![Node.js 20.19+](https://img.shields.io/badge/Node.js-20.19%2B-339933?logo=node.js&logoColor=white)
@@ -32,7 +32,7 @@ A full-stack clothing store built with the MERN stack. It has three parts: a cus
 - **Real payments, handled safely:** Razorpay (UPI first), Stripe and cash on delivery. Totals are computed on the server, payments are confirmed with the provider and signed webhooks, and stock can never be oversold.
 - **Admin panel:** a sales dashboard, order workflow, returns queue, product and stock management, discount codes and review moderation.
 - **Live updates:** order changes and notifications appear instantly in both apps over Socket.io.
-- **AI stylist:** a chat that finds real, in-stock products and puts outfits together, built on the Claude API with tool use and streaming.
+- **AI stylist:** a chat that finds real, in-stock products and puts outfits together, built on the Gemini API with tool use and streaming.
 - **Installable app:** the storefront is a PWA that opens offline with the last catalogue seen.
 - **Production-ready:**
   - Rate limits, security headers, a CORS allow-list and a Content Security Policy.
@@ -57,7 +57,7 @@ A full-stack clothing store built with the MERN stack. It has three parts: a cus
 | Storefront | [`frontend/`](frontend/) | React 19, Vite, Tailwind CSS 4, React Router, Socket.io client, vite-plugin-pwa |
 | Admin panel | [`admin/`](admin/) | React 19, Vite, Tailwind CSS 4, Recharts, Socket.io client |
 | API | [`Backend/`](Backend/) | Node.js, Express 5, MongoDB with Mongoose, zod, Socket.io, helmet, express-rate-limit |
-| Services | | Cloudinary (images), Stripe and Razorpay (payments), any SMTP service (email), Claude API (stylist) |
+| Services | | Cloudinary (images), Stripe and Razorpay (payments), any SMTP service (email), Google Gemini API (stylist) |
 | Tests | [`Backend/tests/`](Backend/tests/), [`e2e/`](e2e/) | Vitest, Supertest, mongodb-memory-server, Playwright |
 
 ```
@@ -65,7 +65,7 @@ frontend (store) ─┐   REST + Socket.io   ┌─► MongoDB     users, produc
                   ├─► Backend API ───────┼─► Cloudinary  product images
 admin (panel) ────┘                      ├─► Stripe / Razorpay  payments and refunds
                                          ├─► SMTP        account and order emails
-                                         └─► Claude API  AI stylist (optional)
+                                         └─► Gemini API  AI stylist (optional)
 ```
 
 ## Features
@@ -126,7 +126,7 @@ Each connection signs in with the user's login token and joins only its own chan
 
 "Ask our stylist" opens a chat that suggests outfits from the shop ("something for a summer wedding under ₹3,000") and answers with product cards.
 
-- Claude gets two read-only tools: a catalogue search (category, type, size in stock, price, words) and a "show these products" tool. It can only recommend real products in stock.
+- Gemini gets two read-only tools: a catalogue search (category, type, size in stock, price, words) and a "show these products" tool. It can only recommend real products in stock.
 - Answers stream as they are written. Shoppers can stop an answer, and the chat survives page changes.
 - It is off until an API key is configured (see [Turning on the AI stylist](#turning-on-the-ai-stylist)).
 
@@ -182,7 +182,7 @@ Each connection signs in with the user's login token and joins only its own chan
 - A [Cloudinary](https://cloudinary.com) account.
 - A [Stripe](https://stripe.com) test key.
 
-Razorpay, SMTP and the Claude API are optional.
+Razorpay, SMTP and the Google Gemini API are optional.
 
 ```bash
 git clone https://github.com/mavihs13/E-commerce.git
@@ -251,9 +251,9 @@ See [`Backend/.env.example`](Backend/.env.example) for a commented template.
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Stripe key (`sk_test_...` for testing) and webhook signing secret (`whsec_...`) |
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | Razorpay keys and the webhook secret you choose; without keys, checkout says Razorpay isn't set up |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | Any SMTP service (Resend, Brevo, Gmail…). With `SMTP_HOST` empty, emails are printed in the console. |
-| `ANTHROPIC_API_KEY` | Turns on the AI stylist |
-| `STYLIST_ENABLED` | `false` turns the stylist off even with a key; `true` turns it on without one, using an `ant auth login` sign-in (local development) |
-| `STYLIST_MODEL`, `STYLIST_EFFORT`, `STYLIST_LIMIT` | Model (default `claude-opus-5-5`), effort (default `low`), and messages per shopper per hour (default 30) |
+| `GOOGLE_API_KEY` | Google AI Studio API key; turns on the AI stylist |
+| `STYLIST_ENABLED` | Set to `false` to disable the stylist even when a key is configured |
+| `STYLIST_MODEL`, `STYLIST_LIMIT` | Gemini model (default `gemini-3.8-flash`) and messages per shopper per hour (default 30) |
 
 ### Storefront and admin (`frontend/.env`, `admin/.env`)
 
@@ -301,12 +301,10 @@ Set the `SMTP_*` variables for any SMTP provider. The store sends:
 
 ### Turning on the AI stylist
 
-The stylist stays hidden until the API can reach Claude:
-- **Locally:** sign in with the Anthropic CLI (`ant auth login`, which opens your browser) and set `STYLIST_ENABLED=true`.
-- **On a server:** create a key in the [Claude Console](https://platform.claude.com/) and set `ANTHROPIC_API_KEY`.
+The stylist stays hidden until the API has a Google Gemini API key. Create one in [Google AI Studio](https://aistudio.google.com/apikey) and set `GOOGLE_API_KEY` in `Backend/.env` locally or in the backend deployment's environment. Keep the key on the server; never add it to frontend environment variables or commit it.
 
 How it works:
-- **Model:** Claude Opus 5.5 at low effort, with server-side refusal fallbacks and prompt caching. Each reply takes a few model calls (search, show, answer), and the API log prints its token count.
+- **Model:** Gemini 3.8 Flash by default; set `STYLIST_MODEL` to choose another supported model. Each reply takes a few model calls (search, show, answer), and the API log prints token counts.
 - **Read-only access:** the model can only read the catalogue. Every tool input is validated, and the product cards are built from the database, not from the model's text.
 - **Limits:** each shopper (or address, for guests) can send 30 messages an hour. Only the latest 20 messages of a chat are sent, and leaving the page stops the answer being generated.
 

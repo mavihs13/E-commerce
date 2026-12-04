@@ -1,4 +1,4 @@
-import Anthropic from "@anthropic-ai/sdk";
+import { GoogleGenAI } from "@google/genai";
 import { runStylist } from "../services/stylist.js";
 import { checkUserToken } from "../middleware/auth.js";
 import { createRateLimit } from "../utils/rateLimit.js";
@@ -11,17 +11,17 @@ const limiter = createRateLimit({ limit: Number(process.env.STYLIST_LIMIT) || 30
 
 let client = null;
 
-// Tests and the demo server swap in a stand-in for the Claude client
+// Tests swap in a stand-in for the Gemini client
 export const setStylistClient = (replacement) => {
     client = replacement;
 };
 
 export const stylistEnabled = () =>
     process.env.STYLIST_ENABLED !== "false" &&
-    Boolean(client || process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN || process.env.STYLIST_ENABLED === "true");
+    Boolean(client || process.env.GOOGLE_API_KEY);
 
 const getClient = () => {
-    client ??= new Anthropic();
+    client ??= new GoogleGenAI();
     return client;
 };
 

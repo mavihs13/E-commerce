@@ -1,47 +1,49 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import Anthropic from "@anthropic-ai/sdk";
 import { api, createProduct, registerUser } from "./helpers.js";
 import { setStylistClient } from "../controllers/stylistController.js";
 import { createRateLimit } from "../utils/rateLimit.js";
 
-// A stand-in for the Claude client. Each call to beta.messages.stream plays the next scripted
-// reply: a list of text and tool_use blocks, with an optional stop_reason. Requests are kept.
+// A stand-in for the Gemini client. Each call to generateContentStream plays the next scripted
+// reply: a list of text and tool_use blocks, with an optional stop reason. Requests are kept.
 const fakeClient = (script) => {
     const requests = [];
     let round = 0;
     const client = {
         requests,
-        beta: {
-            messages: {
-                stream: (params, options) => {
-                    // Copy the conversation as it was sent: the caller keeps adding to it
-                    requests.push({ ...structuredClone(params), signal: options?.signal });
-                    const step = script[Math.min(round++, script.length - 1)];
-                    if (step instanceof Error) {
-                        return { [Symbol.asyncIterator]: () => ({ next: () => Promise.reject(step) }), finalMessage: () => Promise.reject(step) };
-                    }
-                    const blocks = step.blocks.map((block, index) => (block.type === "tool_use" ? { id: `tool_${round}_${index}`, ...block } : block));
-                    const message = {
-                        content: blocks,
-                        stop_reason: step.stop_reason ?? (blocks.some((block) => block.type === "tool_use") ? "tool_use" : "end_turn"),
-                        usage: { input_tokens: 100, output_tokens: 20, cache_read_input_tokens: 0 },
-                    };
+        models: {
+            generateContentStream: async (params) => {
+                requests.push({ ...params, contents: structuredClone(params.contents) });
+                const step = script[Math.min(round++, script.length - 1)];
+                if (step instanceof Error) {
                     return {
-                        async *[Symbol.asyncIterator]() {
-                            for (const [index, block] of blocks.entries()) {
-                                if (options?.signal?.aborted) throw new Anthropic.APIUserAbortError();
-                                yield { type: "content_block_start", index, content_block: block.type === "text" ? { type: "text", text: "" } : block };
-                                if (block.type === "text") {
-                                    // Text arrives in pieces
-                                    for (const piece of block.text.match(/.{1,12}/gs)) {
-                                        yield { type: "content_block_delta", index, delta: { type: "text_delta", text: piece } };
-                                    }
-                                }
-                            }
-                        },
-                        finalMessage: async () => message,
+                        [Symbol.asyncIterator]: () => ({
+                            next: async () => { throw step; },
+                        }),
                     };
-                },
+                }
+
+                const blocks = step.blocks.map((block, index) =>
+                    block.type === "tool_use"
+                        ? { functionCall: { id: `tool_${round}_${index}`, name: block.name, args: block.input } }
+                        : { text: block.text },
+                );
+                const finishReason = step.finishReason || (
+                    step.stop_reason === "refusal" ? "SAFETY" :
+                        step.stop_reason === "max_tokens" ? "MAX_TOKENS" : "STOP"
+                );
+                return (async function* () {
+                    for (const block of blocks) {
+                        if (block.functionCall) {
+                            yield { candidates: [{ content: { parts: [block] } }] };
+                        } else {
+                            for (const piece of block.text.match(/.{1,12}/gs) || []) {
+                                if (params.config.abortSignal?.aborted) throw Object.assign(new Error("aborted"), { name: "AbortError" });
+                                yield { candidates: [{ content: { parts: [{ text: piece }] } }] };
+                            }
+                        }
+                    }
+                    yield { candidates: [{ finishReason }], usageMetadata: { promptTokenCount: 100, candidatesTokenCount: 20 } };
+                })();
             },
         },
     };
@@ -75,7 +77,13 @@ const chat = (messages, token) => {
 
 const ask = (content) => [{ role: "user", content }];
 
-const toolResults = (request) => request.messages.at(-1).content.filter((block) => block.type === "tool_result");
+const toolResults = (request) => (request.contents.at(-1).parts || [])
+    .map((part) => part.functionResponse?.response)
+    .filter(Boolean)
+    .map((response) => ({
+        content: response.output ?? response.error,
+        is_error: Boolean(response.error),
+    }));
 
 const catalogue = async () => ({
     shirt: await createProduct({ name: "Linen Shirt", category: "Men", subCategory: "Topwear", price: 900, color: "White", material: "Linen" }),
@@ -87,8 +95,7 @@ const catalogue = async () => ({
 // Each test starts with the stylist off, whatever the developer's own environment says
 const reset = () => {
     setStylistClient(null);
-    delete process.env.ANTHROPIC_API_KEY;
-    delete process.env.ANTHROPIC_AUTH_TOKEN;
+    delete process.env.GOOGLE_API_KEY;
     delete process.env.STYLIST_ENABLED;
 };
 beforeEach(reset);
@@ -102,7 +109,7 @@ describe("stylist availability", () => {
     });
 
     it("is on with a key, and can be switched off", async () => {
-        process.env.ANTHROPIC_API_KEY = "sk-test";
+        process.env.GOOGLE_API_KEY = "test-google-key";
         expect((await api().get("/api/stylist/status")).body.enabled).toBe(true);
         process.env.STYLIST_ENABLED = "false";
         expect((await api().get("/api/stylist/status")).body.enabled).toBe(false);
@@ -140,22 +147,15 @@ describe("stylist chat", () => {
         expect(found.find((product) => product.name === "Straight Jeans").sizes_in_stock).toEqual(["L"]);
     });
 
-    it("asks Claude Opus 5.5 at low effort, with refusal fallbacks and caching", async () => {
+    it("uses the configured Gemini model, system prompt, and read-only tools", async () => {
         const client = fakeClient([{ blocks: [text("Hello! What are you shopping for?")] }]);
         setStylistClient(client);
         await chat(ask("Hi"));
         const [request] = client.requests;
-        expect(request).toMatchObject({
-            model: "claude-opus-5-5",
-            betas: ["server-side-fallback-2026-07-01"],
-            fallbacks: "default",
-            output_config: { effort: "low" },
-            cache_control: { type: "ephemeral" },
-        });
-        expect(request.thinking).toBeUndefined();
-        expect(request.tools.map((tool) => tool.name)).toEqual(["search_products", "show_products"]);
-        expect(request.system).toMatch(/only suggest products it returned/);
-        expect(request.signal).toBeInstanceOf(AbortSignal);
+        expect(request.model).toBe("gemini-3.8-flash");
+        expect(request.config.tools[0].functionDeclarations.map((tool) => tool.name)).toEqual(["search_products", "show_products"]);
+        expect(request.config.systemInstruction).toMatch(/only suggest products it returned/);
+        expect(request.config.abortSignal).toBeInstanceOf(AbortSignal);
     });
 
     it("searches by words across names, colours and materials", async () => {
@@ -197,9 +197,9 @@ describe("stylist chat", () => {
             { role: "assistant", content: "Here's one I like.", products: [String(shirt._id)] },
             { role: "user", content: "What is it made of?" },
         ]);
-        expect(client.requests[0].messages[1]).toEqual({
-            role: "assistant",
-            content: `Here's one I like.\n\n[Cards shown with this reply: Linen Shirt (id ${shirt._id})]`,
+        expect(client.requests[0].contents[1]).toEqual({
+            role: "model",
+            parts: [{ text: `Here's one I like.\n\n[Cards shown with this reply: Linen Shirt (id ${shirt._id})]` }],
         });
     });
 
@@ -208,10 +208,10 @@ describe("stylist chat", () => {
         setStylistClient(client);
         const long = Array.from({ length: 25 }, (_, index) => ({ role: index % 2 ? "assistant" : "user", content: `message ${index}` }));
         await chat(long);
-        const sent = client.requests[0].messages;
+        const sent = client.requests[0].contents;
         expect(sent.length).toBeLessThanOrEqual(20);
-        expect(sent[0]).toEqual({ role: "user", content: "message 6" });
-        expect(sent.at(-1)).toEqual({ role: "user", content: "message 24" });
+        expect(sent[0]).toEqual({ role: "user", parts: [{ text: "message 6" }] });
+        expect(sent.at(-1)).toEqual({ role: "user", parts: [{ text: "message 24" }] });
     });
 
     it("starts text from a later round on a new paragraph", async () => {
@@ -251,11 +251,11 @@ describe("stylist chat", () => {
     });
 
     it("turns API failures into plain messages", async () => {
-        setStylistClient(fakeClient([new Anthropic.RateLimitError(429, {}, "rate limited", new Headers())]));
+        setStylistClient(fakeClient([Object.assign(new Error("rate limited"), { status: 429 })]));
         let stream = events((await chat(ask("Hi"))).body);
         expect(stream.at(-1)).toEqual({ event: "error", data: { message: "Lots of people are asking the stylist right now. Try again in a minute." } });
 
-        setStylistClient(fakeClient([new Anthropic.AuthenticationError(401, {}, "bad key", new Headers())]));
+        setStylistClient(fakeClient([Object.assign(new Error("bad key"), { status: 401 })]));
         stream = events((await chat(ask("Hi"))).body);
         expect(stream.at(-1).data.message).toBe("The stylist isn't available right now.");
 
