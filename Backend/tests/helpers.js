@@ -2,13 +2,15 @@ import request from "supertest";
 import jwt from "jsonwebtoken";
 import app from "../app.js";
 import productModel from "../models/productModel.js";
+import userModel from "../models/userModel.js";
 
 export const api = () => request(app);
 
 let userCount = 0;
 
-// Registers a customer through the API and returns their token and id
-export const registerUser = async (overrides = {}) => {
+// Registers a customer through the API and returns their token and id.
+// Their email is marked confirmed, as checkout needs, unless verified is false.
+export const registerUser = async ({ verified = true, ...overrides } = {}) => {
     userCount += 1;
     const body = {
         name: "Test User",
@@ -18,7 +20,9 @@ export const registerUser = async (overrides = {}) => {
     };
     const res = await api().post("/api/user/register").send(body);
     if (!res.body.success) throw new Error(`registerUser failed: ${res.body.message}`);
-    return { ...body, token: res.body.token, userId: jwt.decode(res.body.token).id };
+    const userId = jwt.decode(res.body.token).id;
+    if (verified) await userModel.updateOne({ _id: userId }, { emailVerified: true });
+    return { ...body, token: res.body.token, userId };
 };
 
 export const adminToken = () =>

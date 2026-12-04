@@ -20,5 +20,7 @@ afterAll(async () => {
     await mongo?.stop();
 });
 
-// Controllers log caught errors with console.log; keep test output readable
+// Controllers log caught errors with console.log, and emails are printed with
+// console.info when SMTP isn't set up; keep test output readable
 vi.spyOn(console, "log").mockImplementation(() => {});
+vi.spyOn(console, "info").mockImplementation(() => {});

@@ -2,7 +2,7 @@ import express from "express";
 
 import {placeOrder , placeOrderStrip , placeOrderRazorpay , allOrders , userOrders , updateStatus,verifyStripe,verifyRazorpay} from "../controllers/orderController.js";
 import adminAuth from "../middleware/adminAuth.js"
-import authUser from "../middleware/auth.js";
+import authUser, { requireVerifiedEmail } from "../middleware/auth.js";
 import validate from "../middleware/validate.js";
 import { placeOrderSchema, updateStatusSchema, verifyStripeSchema, verifyRazorpaySchema } from "../validation/schemas.js";
 
@@ -12,10 +12,10 @@ const orderRouter = express.Router();
 orderRouter.post('/list',adminAuth,allOrders)
 orderRouter.post('/status',adminAuth,validate(updateStatusSchema),updateStatus)
 
-//PAYMENT FEATURES
-orderRouter.post('/place',authUser,validate(placeOrderSchema),placeOrder)
-orderRouter.post('/stripe',authUser,validate(placeOrderSchema),placeOrderStrip)
-orderRouter.post('/razorpay',authUser,validate(placeOrderSchema),placeOrderRazorpay)
+//PAYMENT FEATURES (a confirmed email is needed to order)
+orderRouter.post('/place',authUser,requireVerifiedEmail,validate(placeOrderSchema),placeOrder)
+orderRouter.post('/stripe',authUser,requireVerifiedEmail,validate(placeOrderSchema),placeOrderStrip)
+orderRouter.post('/razorpay',authUser,requireVerifiedEmail,validate(placeOrderSchema),placeOrderRazorpay)
 
 //USER FEATURE
 orderRouter.post('/userorders',authUser,userOrders)

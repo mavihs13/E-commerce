@@ -51,3 +51,60 @@ describe("cart", () => {
         expect(res.body).toMatchObject({ success: false, authFailed: true });
     });
 });
+
+describe("merging the cart from before login", () => {
+    let user;
+    let shirt;
+    let jeans;
+
+    const merge = (cartData, token = user.token) =>
+        api().post("/api/cart/merge").set("token", token).send({ cartData });
+    const getCart = async () =>
+        (await api().post("/api/cart/get").set("token", user.token).send({})).body.cartData;
+
+    beforeEach(async () => {
+        user = await registerUser();
+        shirt = String((await createProduct())._id);
+        jeans = String(
+            (await createProduct({ name: "Jeans", sizes: [{ size: "M", stock: 3 }, { size: "L", stock: 0 }] }))._id,
+        );
+    });
+
+    it("adds the browser's cart to the saved one", async () => {
+        await api().post("/api/cart/add").set("token", user.token).send({ itemId: shirt, size: "M" });
+
+        const res = await merge({ [shirt]: { M: 2, S: 1 }, [jeans]: { M: 1 } });
+
+        expect(res.body).toEqual({
+            success: true,
+            cartData: { [shirt]: { M: 3, S: 1 }, [jeans]: { M: 1 } },
+            notes: [],
+        });
+        expect(await getCart()).toEqual(res.body.cartData);
+    });
+
+    it("keeps quantities within the stock left and says why", async () => {
+        const res = await merge({ [jeans]: { M: 5, L: 1 } });
+
+        expect(res.body.cartData).toEqual({ [jeans]: { M: 3 } });
+        expect(res.body.notes).toEqual(["Only 3 left of Jeans in size M", "Jeans in size L is sold out"]);
+    });
+
+    it("drops products and sizes that no longer exist", async () => {
+        const res = await merge({ "0123456789abcdef01234567": { M: 1 }, [shirt]: { XXL: 1, M: 0 } });
+        expect(res.body.cartData).toEqual({});
+    });
+
+    it("checks the cart's shape", async () => {
+        const res = await merge({ "not-an-id": { M: 1 } });
+        expect(res.body.success).toBe(false);
+
+        const negative = await merge({ [shirt]: { M: -1 } });
+        expect(negative.body.success).toBe(false);
+    });
+
+    it("needs a login", async () => {
+        const res = await api().post("/api/cart/merge").send({ cartData: {} });
+        expect(res.body).toMatchObject({ success: false, authFailed: true });
+    });
+});

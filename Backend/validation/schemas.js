@@ -5,11 +5,17 @@ const text = z.string().trim().min(1, "Required");
 
 // ---------- users ----------
 
+const email = z.string().trim().pipe(z.email("Please enter a valid email"));
+// bcrypt only uses the first 72 bytes of a password
+const password = z.string().min(6, "Password must be at least 6 characters").max(72);
+// Tokens from reset and verification links: 64 hex characters
+const linkToken = z.string().regex(/^[a-f\d]{64}$/i, "This link is invalid");
+
 export const registerSchema = z.object({
     name: text.max(100),
-    email: z.string().trim().pipe(z.email("Please enter a valid email")),
-    // bcrypt only uses the first 72 bytes of a password
-    password: z.string().min(6, "Password must be at least 6 characters").max(72),
+    // Stored in lower case, so the same address can't sign up twice with different capitals
+    email: z.string().trim().toLowerCase().pipe(z.email("Please enter a valid email")),
+    password,
 });
 
 // Used for both customer and admin login
@@ -17,6 +23,40 @@ export const loginSchema = z.object({
     email: text,
     password: z.string().min(1, "Required"),
 });
+
+export const forgotPasswordSchema = z.object({ email });
+
+export const resetPasswordSchema = z.object({ token: linkToken, password });
+
+export const verifyEmailSchema = z.object({ token: linkToken });
+
+export const updateProfileSchema = z.object({ name: text.max(100) });
+
+export const changePasswordSchema = z.object({
+    currentPassword: z.string().min(1, "Required"),
+    newPassword: password,
+});
+
+// Delivery address, for orders and the address book
+export const addressSchema = z.object({
+    firstName: text.max(100),
+    lastName: text.max(100),
+    email,
+    street: text.max(300),
+    city: text.max(100),
+    state: text.max(100),
+    zipcode: text.max(20),
+    country: text.max(100),
+    phone: text.max(20),
+});
+
+export const addAddressSchema = z.object({ address: addressSchema });
+
+export const updateAddressSchema = z.object({ id: objectId, address: addressSchema });
+
+export const addressIdSchema = z.object({ id: objectId });
+
+export const wishlistSchema = z.object({ productId: objectId });
 
 // ---------- cart ----------
 
@@ -29,6 +69,13 @@ export const cartUpdateSchema = z.object({
     itemId: objectId,
     size: text,
     quantity: z.number().int().min(0).max(100),
+});
+
+// A cart kept in the browser before logging in: { productId: { size: quantity } }
+export const cartMergeSchema = z.object({
+    cartData: z
+        .record(objectId, z.record(text.max(10), z.number().int().min(0).max(100)))
+        .refine((cart) => Object.keys(cart).length <= 100, "Too many products in the cart"),
 });
 
 // ---------- products ----------
@@ -119,18 +166,6 @@ export const listProductsQuerySchema = z
 // ---------- orders ----------
 
 export const ORDER_STATUSES = ["Order Placed", "Packing", "Shipped", "Out for delivery", "Delivered"];
-
-const addressSchema = z.object({
-    firstName: text.max(100),
-    lastName: text.max(100),
-    email: z.string().trim().pipe(z.email("Please enter a valid email")),
-    street: text.max(300),
-    city: text.max(100),
-    state: text.max(100),
-    zipcode: text.max(20),
-    country: text.max(100),
-    phone: text.max(20),
-});
 
 // The store sends whole product objects; only these fields are kept; prices come from the database
 const orderItemSchema = z.object({

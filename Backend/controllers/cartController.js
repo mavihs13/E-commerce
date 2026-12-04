@@ -110,4 +110,45 @@ const getUserCart = async (req, res) => {
     }
 };
 
-export { addToCart, updateCart, getUserCart };
+// Adds a cart built before logging in to the saved cart and returns the result.
+// Quantities of the same product and size are added together, up to the stock left.
+// Products or sizes that no longer exist are dropped.
+const mergeCart = async (req, res) => {
+    try {
+        // Ids are matched in lower case, as the database writes them
+        const guestCart = Object.fromEntries(
+            Object.entries(req.body.cartData).map(([id, sizes]) => [id.toLowerCase(), sizes]),
+        );
+        const user = await userModel.findById(req.userId, { cartData: 1 });
+        const cartData = user.cartData || {};
+
+        const products = await productModel.find({ _id: { $in: Object.keys(guestCart) } }, { name: 1, sizes: 1 });
+        const notes = [];
+
+        for (const product of products) {
+            const id = String(product._id);
+            for (const [size, quantity] of Object.entries(guestCart[id])) {
+                if (quantity <= 0) continue;
+                const stock = product.sizes.find((entry) => entry.size === size)?.stock ?? 0;
+                const saved = cartData[id]?.[size] || 0;
+                const merged = Math.min(saved + quantity, stock);
+                if (merged < saved + quantity) {
+                    notes.push(stock === 0
+                        ? `${product.name} in size ${size} is sold out`
+                        : `Only ${stock} left of ${product.name} in size ${size}`);
+                }
+                if (merged > saved) {
+                    cartData[id] = { ...cartData[id], [size]: merged };
+                }
+            }
+        }
+
+        await userModel.findByIdAndUpdate(req.userId, { cartData });
+        res.json({ success: true, cartData, notes });
+    } catch (error) {
+        console.log(error);
+        res.json({ success: false, message: error.message });
+    }
+};
+
+export { addToCart, updateCart, getUserCart, mergeCart };
