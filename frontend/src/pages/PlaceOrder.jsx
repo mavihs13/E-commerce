@@ -38,6 +38,58 @@ function PlaceOrder() {
     setFromData((data) => ({ ...data, [name]: value }));
   };
 
+  // Razorpay's checkout script is only loaded when someone pays with it
+  const loadRazorpayScript = () =>
+    new Promise((resolve) => {
+      if (window.Razorpay) return resolve(true);
+      const script = document.createElement("script");
+      script.src = "https://checkout.razorpay.com/v1/checkout.js";
+      script.onload = () => resolve(true);
+      script.onerror = () => resolve(false);
+      document.body.appendChild(script);
+    });
+
+  // Without a payment id and signature, the backend checks whether the order got paid and removes it if not
+  const verifyRazorpay = async (payload) => {
+    try {
+      const { data } = await axios.post(
+        backendUrl + "/api/order/verifyRazorpay",
+        payload,
+        { headers: { token } },
+      );
+      if (data.success) {
+        setCartItems({});
+        navigate("/orders");
+      } else {
+        toast.error(data.message);
+      }
+    } catch (error) {
+      console.log(error);
+      toast.error(error.message);
+    }
+  };
+
+  const openRazorpay = ({ keyId, order, orderId }) => {
+    const razorpay = new window.Razorpay({
+      key: keyId,
+      amount: order.amount,
+      currency: order.currency,
+      name: "Z-Collections",
+      description: "Order payment",
+      order_id: order.id,
+      prefill: {
+        name: `${formData.firstName} ${formData.lastName}`,
+        email: formData.email,
+        contact: formData.phone,
+      },
+      handler: (response) => verifyRazorpay({ orderId, ...response }),
+      modal: {
+        ondismiss: () => verifyRazorpay({ orderId }),
+      },
+    });
+    razorpay.open();
+  };
+
   const onSubmitHandler = async (event) => {
     event.preventDefault();
     // Handle form submission logic here
@@ -102,6 +154,24 @@ function PlaceOrder() {
 
 
         break;
+
+        case "razorpay": {
+          if (!(await loadRazorpayScript())) {
+            toast.error("Could not load Razorpay. Check your connection and try again.");
+            return;
+          }
+          const responseRazorpay = await axios.post(
+            backendUrl + "/api/order/razorpay",
+            orderData,
+            { headers: { token } },
+          );
+          if (responseRazorpay.data.success) {
+            openRazorpay(responseRazorpay.data);
+          } else {
+            toast.error(responseRazorpay.data.message);
+          }
+          break;
+        }
 
         default:
           break;
@@ -237,11 +307,11 @@ function PlaceOrder() {
               <img className="h-5 mx-4" src={assets.stripe_logo} alt="" />
             </div>
             <div
-              onClick={() => setMethod("razerpay")}
+              onClick={() => setMethod("razorpay")}
               className="flex items-center gap-3 border p-2 px-3 cursor-pointer"
             >
               <p
-                className={`min-w-3.5 h-3.5 border rounded-full ${method === "razerpay" ? "bg-green-400" : ""}`}
+                className={`min-w-3.5 h-3.5 border rounded-full ${method === "razorpay" ? "bg-green-400" : ""}`}
               ></p>
               <img className="h-5 mx-4" src={assets.razorpay_logo} alt="" />
             </div>

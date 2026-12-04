@@ -8,7 +8,7 @@ import { useNavigate } from 'react-router-dom';
 const ShopContext = React.createContext()
 
 const ShopContextProvider = (props)=>{
-    const currency = '$';
+    const currency = '₹';
     const delivery_fee = 10;
 
     const backendUrl = import.meta.env.VITE_BACKEND_URL
@@ -144,6 +144,18 @@ const ShopContextProvider = (props)=>{
 
     useEffect(()=>{
         getProductsData();
+    },[])
+
+    // The backend flags auth failures (such as an expired login), so drop the stale token
+    useEffect(()=>{
+        const interceptor = axios.interceptors.response.use((response)=>{
+            if(response.data?.authFailed){
+                localStorage.removeItem('token')
+                setToken('')
+            }
+            return response
+        })
+        return ()=>axios.interceptors.response.eject(interceptor)
     },[])
 
     useEffect(()=>{
