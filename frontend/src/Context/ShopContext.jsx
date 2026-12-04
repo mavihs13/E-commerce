@@ -49,13 +49,10 @@ const ShopContextProvider = (props)=>{
     const [token,setToken] = useState(()=> localStorage.getItem('token') || '')
     // Name, email, saved addresses and wishlist of the logged-in customer (null until loaded)
     const [profile,setProfile] = useState(null)
-<<<<<<< HEAD
     const [notifications, setNotifications] = useState([])
     const [unreadCount, setUnreadCount] = useState(0)
-=======
     // The discount code applied to the cart: { code, description, type, value, minOrder, maxDiscount }
     const [coupon,setCoupon] = useState(readCoupon)
->>>>>>> 33cc07db3b53141afa246d5b8cf246d95dae66ff
 
 
     const navigate = useNavigate();
@@ -312,12 +309,9 @@ const ShopContextProvider = (props)=>{
         setToken('')
         setCartItems({})
         setProfile(null)
-<<<<<<< HEAD
         setNotifications([])
         setUnreadCount(0)
-=======
         setCoupon(null)
->>>>>>> 33cc07db3b53141afa246d5b8cf246d95dae66ff
     }
 
     const logout = ()=>{
@@ -432,12 +426,9 @@ const ShopContextProvider = (props)=>{
         token,login,logout,
         profile,setProfile,loadProfile,
         wishlist,toggleWishlist,
-<<<<<<< HEAD
         notifications,unreadCount,loadNotifications,markNotificationRead,markAllNotificationsRead,removeNotification,
-=======
         getOrderItems,updateProduct,
         coupon,applyCoupon,removeCoupon,getDiscount,
->>>>>>> 33cc07db3b53141afa246d5b8cf246d95dae66ff
     }
     return (
         <ShopContext.Provider value={value}>

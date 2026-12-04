@@ -1,21 +1,14 @@
 import React from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
-<<<<<<< HEAD
-import { BellIcon, LogoutIcon, OrdersIcon, PlusIcon, ProductsIcon, Wordmark } from './Icons'
+import { BellIcon, LogoutIcon, OrdersIcon, PlusIcon, ProductsIcon, TagIcon, Wordmark } from './Icons'
 import { useAdminNotifications } from '../context/useAdminNotifications'
-=======
-import { LogoutIcon, OrdersIcon, PlusIcon, ProductsIcon, TagIcon, Wordmark } from './Icons'
->>>>>>> 33cc07db3b53141afa246d5b8cf246d95dae66ff
 
 const LINKS = [
   ['/orders', 'Orders', OrdersIcon],
   ['/list', 'Products', ProductsIcon],
   ['/add', 'Add product', PlusIcon],
-<<<<<<< HEAD
   ['/notifications', 'Notifications', BellIcon],
-=======
   ['/coupons', 'Coupons', TagIcon],
->>>>>>> 33cc07db3b53141afa246d5b8cf246d95dae66ff
 ]
 
 // A sidebar on wide screens, and a top bar with tabs on phones and tablets
