@@ -10,13 +10,13 @@ import authUser, { requireVerifiedEmail } from "../middleware/auth.js";
 import validate from "../middleware/validate.js";
 import {
     placeOrderSchema, updateStatusSchema, verifyStripeSchema, verifyRazorpaySchema,
-    cancelOrderSchema, adminCancelOrderSchema, returnRequestSchema, decideReturnSchema, orderIdSchema,
+    cancelOrderSchema, adminCancelOrderSchema, returnRequestSchema, decideReturnSchema, orderIdSchema, listOrdersSchema,
 } from "../validation/schemas.js";
 
 const orderRouter = express.Router();
 
 //ADMIN FEATURES
-orderRouter.post('/list',adminAuth,allOrders)
+orderRouter.post('/list',adminAuth,validate(listOrdersSchema),allOrders)
 orderRouter.post('/status',adminAuth,validate(updateStatusSchema),updateStatus)
 orderRouter.post('/admin-cancel',adminAuth,validate(adminCancelOrderSchema),adminCancelOrder)
 orderRouter.post('/return/decide',adminAuth,validate(decideReturnSchema),decideReturn)

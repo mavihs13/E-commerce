@@ -1,5 +1,6 @@
 import crypto from 'crypto'
 import orderModel from "../models/orderModel.js";
+import { listOrders } from "../services/orderQueries.js";
 import userModel from "../models/userModel.js";
 import { deliveryCharge } from "../utils/orderPricing.js";
 import { releaseStock } from "../utils/stock.js";
@@ -360,12 +361,12 @@ const requestReturn = async(req,res)=>{
 
 // ---------- admin ----------
 
-//All orders data for admin panel, newest first
+// One page of orders for the admin panel: a view (such as "to ship"), searched and
+// filtered, with how many orders each view has
 
 const allOrders = async(req,res)=>{
     try{
-        const orders = await orderModel.find({}).sort({date:-1})
-        res.json({success:true,orders})
+        res.json({ success: true, ...(await listOrders(req.body)) })
     }catch(error){
         fail(res, error)
     }

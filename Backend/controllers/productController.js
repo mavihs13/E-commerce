@@ -6,6 +6,7 @@ import reviewModel from "../models/reviewModel.js";
 import { CANCELLED } from "../utils/orderStatus.js";
 import { getPublicIdFromUrl } from "../utils/cloudinaryImage.js";
 import { notifyNewProduct, notifyProductChanges, notifyProductRemoved } from "../utils/productNotifications.js";
+import { escapeRegex } from "../utils/escapeRegex.js";
 
 const IMAGE_SLOTS = ["image1", "image2", "image3", "image4"];
 const SIZE_ORDER = ["XS", "S", "M", "L", "XL", "XXL", "XXXL"];
@@ -130,8 +131,6 @@ const updateProduct = async (req, res) => {
         res.json({ success: false, message: error.message });
     }
 };
-
-const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const SORTS = {
     newest: { date: -1, _id: -1 },

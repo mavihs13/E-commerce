@@ -127,7 +127,7 @@ describe("admin auth middleware", () => {
 
     it("accepts an admin token", async () => {
         const res = await listOrders(adminToken());
-        expect(res.body).toEqual({ success: true, orders: [] });
+        expect(res.body).toMatchObject({ success: true, orders: [], total: 0 });
     });
 
     it("rejects a customer token", async () => {

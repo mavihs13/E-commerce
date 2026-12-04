@@ -1,9 +1,9 @@
 import express from "express";
-import { applyCoupon, listOffers, listCoupons, addCoupon, updateCoupon, removeCoupon } from "../controllers/couponController.js";
+import { applyCoupon, listOffers, listCoupons, addCoupon, updateCoupon, editCoupon, removeCoupon } from "../controllers/couponController.js";
 import authUser from "../middleware/auth.js";
 import adminAuth from "../middleware/adminAuth.js";
 import validate from "../middleware/validate.js";
-import { applyCouponSchema, addCouponSchema, updateCouponSchema, couponIdSchema } from "../validation/schemas.js";
+import { applyCouponSchema, addCouponSchema, updateCouponSchema, editCouponSchema, couponIdSchema } from "../validation/schemas.js";
 
 const couponRouter = express.Router();
 
@@ -15,6 +15,7 @@ couponRouter.post("/apply", authUser, validate(applyCouponSchema), applyCoupon);
 couponRouter.post("/list", adminAuth, listCoupons);
 couponRouter.post("/add", adminAuth, validate(addCouponSchema), addCoupon);
 couponRouter.post("/update", adminAuth, validate(updateCouponSchema), updateCoupon);
+couponRouter.post("/edit", adminAuth, validate(editCouponSchema), editCoupon);
 couponRouter.post("/remove", adminAuth, validate(couponIdSchema), removeCoupon);
 
 export default couponRouter;

@@ -4,10 +4,15 @@ import productModel from "../models/productModel.js";
 import orderModel from "../models/orderModel.js";
 import userModel from "../models/userModel.js";
 import { RETURN_REQUESTED, RETURNED } from "../utils/orderStatus.js";
+import { escapeRegex } from "../utils/escapeRegex.js";
 
 // Reviews can only come from customers who received the product
 
 const PAGE_SIZE = 5;
+const ADMIN_PAGE_SIZE = 10;
+
+// Reviews shoppers see: the store can hide one
+const SHOWN = { hidden: { $ne: true } };
 
 const SORTS = {
     newest: { createdAt: -1, _id: -1 },
@@ -44,7 +49,7 @@ const findPurchase = (userId, productId) =>
 export const refreshProductRating = async (productId) => {
     const _id = new mongoose.Types.ObjectId(productId);
     const [stats] = await reviewModel.aggregate([
-        { $match: { productId: _id } },
+        { $match: { productId: _id, ...SHOWN } },
         { $group: { _id: null, average: { $avg: "$rating" }, count: { $sum: 1 } } },
     ]);
     await productModel.updateOne(
@@ -56,7 +61,7 @@ export const refreshProductRating = async (productId) => {
 // How many reviews gave each star rating, and how the size felt
 const summarise = async (productId) => {
     const [result] = await reviewModel.aggregate([
-        { $match: { productId: new mongoose.Types.ObjectId(productId) } },
+        { $match: { productId: new mongoose.Types.ObjectId(productId), ...SHOWN } },
         {
             $facet: {
                 stars: [{ $group: { _id: "$rating", count: { $sum: 1 } } }],
@@ -85,13 +90,17 @@ const forShoppers = (review) => ({
     size: review.size,
     createdAt: review.createdAt,
     updatedAt: review.updatedAt,
+    ...(review.reply?.text ? { reply: { text: review.reply.text, at: review.reply.at } } : {}),
 });
+
+// The customer's own review, which also says if the store hid it
+const forAuthor = (review) => ({ ...forShoppers(review), hidden: Boolean(review.hidden) });
 
 // GET /api/review/list?productId=…&sort=newest|highest|lowest&page=1
 const listReviews = async (req, res) => {
     try {
         const { productId, sort = "newest", page = 1 } = req.query;
-        const filter = { productId };
+        const filter = { productId, ...SHOWN };
         const [reviews, summary] = await Promise.all([
             reviewModel.find(filter).sort(SORTS[sort]).skip((page - 1) * PAGE_SIZE).limit(PAGE_SIZE),
             summarise(productId),
@@ -116,7 +125,7 @@ const myReview = async (req, res) => {
             reviewModel.findOne({ productId, userId: req.userId }),
             findPurchase(req.userId, productId),
         ]);
-        res.json({ success: true, canReview: Boolean(purchase), review: review ? forShoppers(review) : null });
+        res.json({ success: true, canReview: Boolean(purchase), review: review ? forAuthor(review) : null });
     } catch (error) {
         fail(res, error);
     }
@@ -154,7 +163,7 @@ const saveReview = async (req, res) => {
         );
         await refreshProductRating(productId);
 
-        res.json({ success: true, message: before ? "Review updated" : "Thanks for your review!", review: forShoppers(review) });
+        res.json({ success: true, message: before ? "Review updated" : "Thanks for your review!", review: forAuthor(review) });
     } catch (error) {
         fail(res, error);
     }
@@ -174,4 +183,112 @@ const removeReview = async (req, res) => {
     }
 };
 
-export { listReviews, myReview, saveReview, removeReview };
+// ---------- admin ----------
+
+
+const SHOW_FILTERS = {
+    all: {},
+    visible: SHOWN,
+    hidden: { hidden: true },
+    // Unhappy customers, worth reading and answering first
+    low: { rating: { $lte: 2 } },
+    unanswered: { ...SHOWN, "reply.text": { $exists: false } },
+};
+const SHOW_NAMES = Object.keys(SHOW_FILTERS);
+
+// Search the review's words, the customer's name and the product's name
+const reviewSearch = async (q) => {
+    const pattern = new RegExp(escapeRegex(q), "i");
+    const products = await productModel.find({ name: pattern }, { _id: 1 }).limit(200);
+    return {
+        $or: [
+            { title: pattern }, { comment: pattern }, { name: pattern },
+            ...(products.length ? [{ productId: { $in: products.map((product) => product._id) } }] : []),
+        ],
+    };
+};
+
+// What the admin sees of a review: everything, with the product's name and picture
+const forAdmin = (review) => {
+    const product = review.productId && typeof review.productId === "object" && review.productId.name ? review.productId : null;
+    return {
+        ...forShoppers(review),
+        hidden: Boolean(review.hidden),
+        product: product
+            ? { _id: product._id, name: product.name, image: product.image?.[0] }
+            // A product that no longer exists populates as null; populated() still has its id
+            : { _id: review.populated?.("productId") ?? review.productId, name: "Removed product" },
+    };
+};
+
+// POST /api/review/admin/list { page, show, rating, q }
+const adminListReviews = async (req, res) => {
+    try {
+        const { page, show, rating, q } = req.body;
+        const scope = { ...(rating ? { rating } : {}) };
+        const search = q ? await reviewSearch(q) : null;
+        const within = (filter) => (search ? { $and: [filter, scope, search] } : { ...filter, ...scope });
+
+        const query = within(SHOW_FILTERS[show]);
+        const [reviews, total, counts] = await Promise.all([
+            reviewModel.find(query).sort({ createdAt: -1, _id: -1 }).skip((page - 1) * ADMIN_PAGE_SIZE).limit(ADMIN_PAGE_SIZE).populate("productId", "name image"),
+            reviewModel.countDocuments(query),
+            Promise.all(SHOW_NAMES.map((name) => reviewModel.countDocuments(within(SHOW_FILTERS[name])))),
+        ]);
+        res.json({
+            success: true,
+            reviews: reviews.map(forAdmin),
+            total,
+            page,
+            pages: Math.max(1, Math.ceil(total / ADMIN_PAGE_SIZE)),
+            counts: Object.fromEntries(SHOW_NAMES.map((name, index) => [name, counts[index]])),
+        });
+    } catch (error) {
+        fail(res, error);
+    }
+};
+
+// Hides a review from shoppers, or shows it again
+const hideReview = async (req, res) => {
+    try {
+        const { id, hidden } = req.body;
+        const review = await reviewModel.findByIdAndUpdate(id, { $set: { hidden } }, { returnDocument: "after" }).populate("productId", "name image");
+        if (!review) {
+            return res.json({ success: false, message: "Review not found" });
+        }
+        await refreshProductRating(String(review.productId?._id ?? review.productId));
+        res.json({ success: true, message: hidden ? "Review hidden from shoppers" : "Review shown again", review: forAdmin(review) });
+    } catch (error) {
+        fail(res, error);
+    }
+};
+
+// Adds or changes the store's public reply; an empty one removes it
+const replyToReview = async (req, res) => {
+    try {
+        const { id, text } = req.body;
+        const update = text ? { $set: { reply: { text, at: new Date() } } } : { $unset: { reply: "" } };
+        const review = await reviewModel.findByIdAndUpdate(id, update, { returnDocument: "after" }).populate("productId", "name image");
+        if (!review) {
+            return res.json({ success: false, message: "Review not found" });
+        }
+        res.json({ success: true, message: text ? "Reply posted" : "Reply removed", review: forAdmin(review) });
+    } catch (error) {
+        fail(res, error);
+    }
+};
+
+const adminRemoveReview = async (req, res) => {
+    try {
+        const review = await reviewModel.findByIdAndDelete(req.body.id);
+        if (!review) {
+            return res.json({ success: false, message: "Review not found" });
+        }
+        await refreshProductRating(String(review.productId));
+        res.json({ success: true, message: "Review deleted" });
+    } catch (error) {
+        fail(res, error);
+    }
+};
+
+export { listReviews, myReview, saveReview, removeReview, adminListReviews, hideReview, replyToReview, adminRemoveReview };

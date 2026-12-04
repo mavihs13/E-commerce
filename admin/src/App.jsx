@@ -6,6 +6,9 @@ import List from './pages/List'
 import Orders from './pages/Orders'
 import Edit from './pages/Edit'
 import Coupons from './pages/Coupons'
+import Dashboard from './pages/Dashboard'
+import Returns from './pages/Returns'
+import Reviews from './pages/Reviews'
 import Login from './components/Login'
 import { ToastContainer } from 'react-toastify';
 import axios from 'axios'
@@ -42,18 +45,21 @@ const App = () => {
       {token === "" ? <main className='flex-1'><Login setToken={setToken}/></main>:
       <AdminNotificationsProvider token={token}>
       <>
-        <Sidebar setToken={setToken}/>
+        <Sidebar token={token} setToken={setToken}/>
         <main className='flex-1 min-w-0 px-4 sm:px-6 lg:px-10 py-6 sm:py-8 lg:py-10'>
           <div className='max-w-6xl mx-auto'>
             <Routes>
+              <Route path='/' element={<Dashboard token={token}/>} />
               <Route path='/add' element={<Add token={token}/>} />
               <Route path='/List' element={<List token={token} />} />
               <Route path='/Orders' element={<Orders token={token}/>} />
               <Route path='/notifications' element={<Notifications />} />
               <Route path='/edit/:id' element={<Edit token={token}/>} />
               <Route path='/coupons' element={<Coupons token={token}/>} />
-              {/* The home address and unknown ones open the orders */}
-              <Route path='*' element={<Navigate to='/orders' replace />} />
+              <Route path='/returns' element={<Returns token={token}/>} />
+              <Route path='/reviews' element={<Reviews token={token}/>} />
+              {/* Unknown addresses open the dashboard */}
+              <Route path='*' element={<Navigate to='/' replace />} />
             </Routes>
           </div>
         </main>

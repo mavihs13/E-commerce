@@ -138,6 +138,12 @@ function ReviewItem({ review, own = false }) {
         <span aria-hidden='true'>·</span>
         <time dateTime={review.createdAt}>{formatDate(review.createdAt)}</time>
       </p>
+      {review.reply && (
+        <div className='mt-4 ml-3 sm:ml-5 border-l-2 border-accent/40 pl-4 text-sm'>
+          <p className='font-semibold'>Reply from the store</p>
+          <p className='mt-1 text-gray-700 leading-relaxed whitespace-pre-line'>{review.reply.text}</p>
+        </div>
+      )}
     </article>
   )
 }
@@ -240,6 +246,11 @@ function Reviews({ productId, onSummary }) {
     action = (
       <div className='card p-5 sm:p-6'>
         <p className='eyebrow mb-3'>Your review</p>
+        {ownReview.hidden && (
+          <p className='mb-4 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900'>
+            The store has hidden this review, so other shoppers don't see it. Editing it won't show it again.
+          </p>
+        )}
         <ReviewItem review={ownReview} own />
         <div className='flex gap-2'>
           <button type='button' onClick={() => setWriting(true)} className='btn btn-outline btn-sm'>Edit</button>

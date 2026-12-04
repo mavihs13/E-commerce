@@ -1,72 +1,39 @@
-import React, { useCallback, useEffect, useState } from "react";
-import axios from "axios";
-import { backendUrl, currency } from "../App";
+import React, { useCallback, useEffect, useId, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { toast } from "react-toastify";
 import PageHeader from "../components/PageHeader";
+import Pager from "../components/Pager";
+import { SearchIcon } from "../components/Icons";
+import { PaymentPill, RefundInfo, StatusBadge, OrderItems } from "../components/OrderParts";
+import { METHODS, awaitingPayment, needsAction } from "../utils/orders";
 import { apiError } from "../utils/apiError";
+import { adminPost, countsChanged } from "../utils/api";
+import { money, when, orderNumber, plural } from "../utils/format";
 
 // The delivery steps the admin moves orders through. Cancelling and returns have their own buttons.
 const STEPS = ["Order Placed", "Packing", "Shipped", "Out for delivery", "Delivered"];
 
-const BADGES = {
-  Cancelled: "bg-red-50 text-red-700",
-  "Return requested": "bg-amber-50 text-amber-800",
-  Returned: "bg-gray-100 text-gray-700",
-  Delivered: "bg-green-50 text-green-800",
+const PAGE_SIZE = 20;
+
+// The lists, as the API names them
+const VIEWS = [
+  ["all", "All"],
+  ["action", "Needs action"],
+  ["toship", "To ship"],
+  ["active", "In progress"],
+  ["unpaid", "Awaiting payment"],
+  ["closed", "Cancelled & returned"],
+];
+const VIEW_NAMES = VIEWS.map(([name]) => name);
+
+const EMPTY_TEXT = {
+  all: "New orders show up here as soon as they're placed.",
+  action: "No returns or refunds are waiting for you.",
+  toship: "Everything paid for has been sent.",
+  active: "No orders are on their way right now.",
+  unpaid: "No online orders are waiting for payment.",
+  closed: "No orders have been cancelled or returned.",
 };
-
-const METHODS = { COD: "Cash on delivery", Stripe: "Card (Stripe)", Razorpay: "Razorpay" };
-
-const awaitingPayment = (order) => order.paymentMethod !== "COD" && !order.payment;
-const money = (amount) => `${currency}${Number(amount).toLocaleString("en-IN")}`;
-const when = (value) => new Date(value).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
-const orderNumber = (order) => String(order._id).slice(-8).toUpperCase();
-
-// Orders that need the admin to do something
-const needsAction = (order) =>
-  order.status === "Return requested" ||
-  order.refund?.status === "failed" ||
-  (order.refund?.method === "manual" && order.refund.status === "pending");
-
-const FILTERS = {
-  all: { label: "All", match: () => true },
-  action: { label: "Needs action", match: needsAction },
-  active: { label: "In progress", match: (order) => STEPS.slice(0, 4).includes(order.status) && !awaitingPayment(order) },
-  unpaid: { label: "Awaiting payment", match: awaitingPayment },
-  closed: { label: "Cancelled & returned", match: (order) => ["Cancelled", "Returned"].includes(order.status) },
-};
-
-function RefundInfo({ refund, onAction, busy }) {
-  if (!refund) return null;
-  const how = refund.method === "manual" ? "cash refund (pay the customer yourself)" : `${refund.method} refund`;
-  const tone = refund.status === "failed" ? "bg-red-50 text-red-700" : refund.status === "processed" ? "bg-green-50 text-green-800" : "bg-amber-50 text-amber-800";
-  return (
-    <div className="rounded-xl bg-gray-50 p-3 text-xs flex flex-col gap-2">
-      <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="font-semibold text-ink">Refund {money(refund.amount)}</span>
-        <span className="text-muted">{how}</span>
-        <span className={`pill ${tone}`}>{refund.status}</span>
-      </p>
-      {refund.error && <p className="text-red-700">{refund.error}</p>}
-      {refund.status === "failed" && (
-        <button type="button" disabled={busy} onClick={onAction} className="btn btn-outline btn-sm self-start">
-          Retry refund
-        </button>
-      )}
-      {refund.method === "manual" && refund.status === "pending" && (
-        <button type="button" disabled={busy} onClick={onAction} className="btn btn-outline btn-sm self-start">
-          Mark as paid back
-        </button>
-      )}
-    </div>
-  );
-}
-
-function PaymentPill({ order }) {
-  if (order.payment) return <span className="pill bg-green-50 text-green-800">Paid</span>;
-  if (awaitingPayment(order)) return <span className="pill bg-amber-50 text-amber-800">Awaiting payment</span>;
-  return <span className="pill bg-gray-100 text-gray-700">Pay on delivery</span>;
-}
 
 function OrderRow({ order, call }) {
   const [busy, setBusy] = useState(false);
@@ -89,7 +56,7 @@ function OrderRow({ order, call }) {
   const method = METHODS[order.paymentMethod] || order.paymentMethod;
 
   return (
-    <article className={`card overflow-hidden ${needsAction(order) ? "ring-2 ring-amber-300" : ""}`}>
+    <article className={`card overflow-hidden ${needsAction(order) ? "ring-2 ring-amber-300" : ""}`} aria-label={`Order ${orderNumber(order)}`}>
       <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-5 py-4 bg-gray-50 border-b border-line text-sm">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
           <p className="font-semibold">#{orderNumber(order)}</p>
@@ -102,30 +69,13 @@ function OrderRow({ order, call }) {
           )}
         </div>
         <p className="text-muted">
-          {order.items.length} item{order.items.length === 1 ? "" : "s"} · {method} ·{" "}
+          {plural(order.items.length, "item")} · {method} ·{" "}
           <span className="font-semibold text-ink text-base">{money(order.amount)}</span>
         </p>
       </header>
 
       <div className="grid gap-6 p-5 md:grid-cols-[1.5fr_1fr] lg:grid-cols-[1.5fr_1fr_1.15fr] text-sm">
-        <ul className="flex flex-col gap-3">
-          {order.items.map((item, index) => (
-            <li className="flex items-center gap-3" key={index}>
-              {item.image?.[0] ? (
-                <img className="w-12 aspect-4/5 object-cover rounded-lg bg-gray-100 shrink-0" src={item.image[0]} alt="" />
-              ) : (
-                <span className="w-12 aspect-4/5 rounded-lg bg-gray-100 shrink-0" />
-              )}
-              <div className="min-w-0">
-                <p className="font-medium leading-snug">{item.name}</p>
-                <p className="text-xs text-muted mt-0.5">
-                  Size {item.size} × {item.quantity}
-                  {item.price ? ` · ${money(item.price)} each` : ""}
-                </p>
-              </div>
-            </li>
-          ))}
-        </ul>
+        <OrderItems items={order.items} />
 
         <div className="text-gray-700 leading-relaxed">
           <p className="label mb-1.5">Deliver to</p>
@@ -152,9 +102,7 @@ function OrderRow({ order, call }) {
               {STEPS.map((step) => <option key={step} value={step}>{step}</option>)}
             </select>
           ) : (
-            <span className={`pill self-start text-sm px-3 py-1 ${BADGES[order.status] || "bg-gray-100 text-gray-700"}`}>
-              {unpaid ? "Awaiting payment" : order.status}
-            </span>
+            <StatusBadge status={unpaid && order.status !== "Cancelled" ? "Awaiting payment" : order.status} className="self-start text-sm px-3 py-1" />
           )}
 
           {order.status === "Cancelled" && (
@@ -231,82 +179,169 @@ function OrderRow({ order, call }) {
 }
 
 const Orders = ({ token }) => {
-  const [orders, setOrders] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [filter, setFilter] = useState("all");
+  const [params, setParams] = useSearchParams();
+  const view = VIEW_NAMES.includes(params.get("view")) ? params.get("view") : "all";
+  const q = params.get("q") || "";
+  const method = params.get("method") || "";
+  const from = params.get("from") || "";
+  const to = params.get("to") || "";
+  const page = Math.max(1, Number(params.get("page")) || 1);
 
-  const fetchAllOrders = useCallback(async () => {
-    if (!token) return;
-    try {
-      const response = await axios.post(backendUrl + "/api/order/list", {}, { headers: { token } });
-      if (response.data.success) {
-        setOrders(response.data.orders);
-      } else {
-        toast.error(response.data.message);
+  const [result, setResult] = useState(null);
+  const fieldId = useId();
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState(q);
+  // When the search in the address changes (Back, or a link), the box follows it
+  const [shownQ, setShownQ] = useState(q);
+  if (q !== shownQ) {
+    setShownQ(q);
+    setSearch(q);
+  }
+
+  // Changes some of the filters. Any change but the page goes back to page 1.
+  const update = useCallback((changes) => {
+    // Built from the address itself: two quick changes (from, then until) would
+    // otherwise both start from the same old filters and the first would be lost
+    setParams(() => {
+      const next = new URLSearchParams(window.location.search);
+      for (const [name, value] of Object.entries(changes)) {
+        if (value && !(name === "view" && value === "all") && !(name === "page" && value === 1)) next.set(name, value);
+        else next.delete(name);
       }
+      if (!("page" in changes)) next.delete("page");
+      return next;
+    });
+  }, [setParams]);
+
+  // Search once typing pauses
+  useEffect(() => {
+    if (search.trim() === q) return undefined;
+    const timer = setTimeout(() => update({ q: search.trim() }), 350);
+    return () => clearTimeout(timer);
+  }, [search, q, update]);
+
+  const fetchOrders = useCallback(async () => {
+    if (!token) return;
+    setLoading(true);
+    try {
+      const body = { view, page, limit: PAGE_SIZE };
+      if (q) body.q = q;
+      if (method) body.method = method;
+      if (from) body.from = from;
+      if (to) body.to = to;
+      const data = await adminPost("/api/order/list", body, token);
+      // A page left empty (its last order moved to another list) steps back one
+      if (data.success && data.orders.length === 0 && page > 1) update({ page: page - 1 });
+      else if (data.success) setResult(data);
+      else toast.error(data.message);
     } catch (error) {
       toast.error(apiError(error));
     } finally {
       setLoading(false);
     }
-  }, [token]);
+  }, [token, view, page, q, method, from, to, update]);
+
+  useEffect(() => {
+    fetchOrders();
+  }, [fetchOrders]);
 
   // Sends an order action, shows the answer and reloads the list. Returns whether it worked.
   const call = async (path, body) => {
     try {
-      const response = await axios.post(`${backendUrl}/api/order/${path}`, body, { headers: { token } });
-      if (response.data.success) {
-        if (path !== "status") toast.success(response.data.message);
+      const data = await adminPost(`/api/order/${path}`, body, token);
+      if (data.success) {
+        if (path !== "status") toast.success(data.message);
       } else {
-        toast.error(response.data.message);
+        toast.error(data.message);
       }
-      await fetchAllOrders();
-      return response.data.success;
+      await fetchOrders();
+      countsChanged();
+      return data.success;
     } catch (error) {
       toast.error(apiError(error));
       return false;
     }
   };
 
-  useEffect(() => {
-    fetchAllOrders();
-  }, [fetchAllOrders]);
-
-  const shown = orders.filter(FILTERS[filter].match);
-  const actionCount = orders.filter(needsAction).length;
+  const counts = result?.counts;
+  const filtered = Boolean(q || method || from || to);
+  const orders = result?.orders ?? [];
+  const note = !result ? "Loading…" : filtered ? `${plural(counts.all, "order")} match` : plural(counts.all, "order");
 
   return (
     <div>
-      <PageHeader title="Orders" note={loading ? "Loading…" : `${orders.length} order${orders.length === 1 ? "" : "s"}`} />
+      <PageHeader title="Orders" note={note} />
 
-      <div className="flex flex-wrap gap-2 mb-6" role="group" aria-label="Show orders">
-        {Object.entries(FILTERS).map(([key, { label }]) => (
-          <button
-            key={key}
-            type="button"
-            aria-pressed={filter === key}
-            onClick={() => setFilter(key)}
-            className={`inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium cursor-pointer transition-colors ${filter === key ? "bg-ink text-paper border-ink" : "bg-white border-gray-300 hover:border-ink"}`}
-          >
-            {label}
-            {key === "action" && actionCount > 0 && (
-              <span className={`min-w-5 h-5 px-1.5 rounded-full text-[11px] leading-5 font-semibold ${filter === key ? "bg-paper text-ink" : "bg-accent text-white"}`}>{actionCount}</span>
-            )}
-          </button>
-        ))}
+      <div className="flex flex-wrap gap-2 mb-4" role="group" aria-label="Show orders">
+        {VIEWS.map(([key, label]) => {
+          const count = counts?.[key];
+          const highlight = key === "action" || key === "toship";
+          return (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={view === key}
+              onClick={() => update({ view: key })}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium cursor-pointer transition-colors ${view === key ? "bg-ink text-paper border-ink" : "bg-white border-gray-300 hover:border-ink"}`}
+            >
+              {label}
+              {key !== "all" && count > 0 && (
+                <span className={`min-w-5 h-5 px-1.5 rounded-full text-[11px] leading-5 font-semibold ${view === key ? "bg-paper text-ink" : highlight ? "bg-accent text-white" : "bg-gray-100 text-gray-700"}`}>
+                  {count}
+                </span>
+              )}
+            </button>
+          );
+        })}
       </div>
 
-      {loading && <p className="py-16 text-center text-muted">Loading orders…</p>}
-      {!loading && shown.length === 0 && (
+      <div className="card p-3 sm:p-4 mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_11rem_10rem_10rem_auto] items-end">
+        <div className="flex flex-col gap-1.5 sm:col-span-2 lg:col-span-1">
+          <label htmlFor={`${fieldId}-q`} className="label">Search</label>
+          <span className="relative">
+            <SearchIcon className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-muted pointer-events-none" />
+            <input id={`${fieldId}-q`} type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Order number, name, email or phone" className="field pl-10" />
+          </span>
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor={`${fieldId}-method`} className="label">Payment</label>
+          <select id={`${fieldId}-method`} value={method} onChange={(e) => update({ method: e.target.value })} className="field cursor-pointer">
+            <option value="">Any payment</option>
+            {Object.entries(METHODS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor={`${fieldId}-from`} className="label">Placed from</label>
+          <input id={`${fieldId}-from`} type="date" value={from} max={to || undefined} onChange={(e) => update({ from: e.target.value })} className="field" />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor={`${fieldId}-to`} className="label">Placed until</label>
+          <input id={`${fieldId}-to`} type="date" value={to} min={from || undefined} onChange={(e) => update({ to: e.target.value })} className="field" />
+        </div>
+        <button
+          type="button"
+          disabled={!filtered}
+          onClick={() => { setSearch(""); update({ q: "", method: "", from: "", to: "" }); }}
+          className="btn btn-ghost btn-sm h-[42px]"
+        >
+          Clear filters
+        </button>
+      </div>
+
+      {!result && loading && <p className="py-16 text-center text-muted">Loading orders…</p>}
+      {result && orders.length === 0 && !loading && (
         <div className="card py-16 px-6 text-center">
-          <p className="font-display text-2xl mb-2">{filter === "all" ? "No orders yet" : "Nothing here"}</p>
-          <p className="text-sm text-muted">{filter === "all" ? "New orders show up here as soon as they're placed." : "No orders match this filter right now."}</p>
+          <p className="font-display text-2xl mb-2">{filtered ? "No orders match" : view === "all" ? "No orders yet" : "Nothing here"}</p>
+          <p className="text-sm text-muted">{filtered ? "Try another search, payment method or dates." : EMPTY_TEXT[view]}</p>
         </div>
       )}
 
-      <div className="flex flex-col gap-4">
-        {shown.map((order) => <OrderRow key={order._id} order={order} call={call} />)}
+      {/* While a new page loads, the old one stays, faded */}
+      <div className={`flex flex-col gap-4 transition-opacity ${loading && result ? "opacity-60" : ""}`} aria-busy={loading}>
+        {orders.map((order) => <OrderRow key={order._id} order={order} call={call} />)}
       </div>
+
+      {result && <Pager page={result.page} pages={result.pages} onChange={(next) => { update({ page: next }); window.scrollTo({ top: 0 }); }} />}
     </div>
   );
 };

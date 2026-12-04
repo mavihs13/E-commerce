@@ -218,6 +218,31 @@ export const returnRequestSchema = z.object({ orderId: objectId, reason: text.ma
 
 export const decideReturnSchema = z.object({ orderId: objectId, approve: z.boolean(), note: optionalNote });
 
+// The admin's order lists. Dates are the store's days, e.g. "2026-12-04".
+export const ORDER_VIEW_NAMES = ["all", "action", "toship", "active", "unpaid", "closed", "returns", "refunds", "decided"];
+const day = z.iso.date("Use a date like 2026-12-04");
+
+export const listOrdersSchema = z
+    .object({
+        view: z.enum(ORDER_VIEW_NAMES, "Unknown list").default("all"),
+        page: z.number().int().min(1).default(1),
+        limit: z.number().int().min(1).max(100).default(20),
+        q: z.string().trim().max(100).optional().transform((value) => value || undefined),
+        method: z.enum(["COD", "Stripe", "Razorpay"], "Unknown payment method").optional(),
+        from: day.optional(),
+        to: day.optional(),
+        counts: z.boolean().default(true),
+    })
+    .refine((body) => !body.from || !body.to || body.from <= body.to, { message: "The start date is after the end date", path: ["from"] });
+
+// ---------- admin dashboard ----------
+
+export const STATS_PERIODS = [7, 30, 90];
+
+export const statsSchema = z.object({
+    days: z.union(STATS_PERIODS.map((value) => z.literal(value)), "Choose 7, 30 or 90 days").default(30),
+});
+
 // ---------- reviews ----------
 
 export const REVIEW_SORTS = ["newest", "highest", "lowest"];
@@ -237,6 +262,21 @@ export const saveReviewSchema = z.object({
     comment: z.string().trim().min(10, "Tell other shoppers a little more (at least 10 characters)").max(2000),
     fit: z.enum(["small", "true", "large"]).optional(),
 });
+
+// The admin's review list
+export const adminReviewListSchema = z.object({
+    page: z.number().int().min(1).default(1),
+    show: z.enum(["all", "visible", "hidden", "low", "unanswered"], "Unknown list").default("all"),
+    rating: z.number().int().min(1).max(5).optional(),
+    q: z.string().trim().max(100).optional().transform((value) => value || undefined),
+});
+
+export const reviewIdSchema = z.object({ id: objectId });
+
+export const hideReviewSchema = z.object({ id: objectId, hidden: z.boolean() });
+
+// An empty reply removes it
+export const replyReviewSchema = z.object({ id: objectId, text: z.string().trim().max(1000) });
 
 // ---------- coupons ----------
 
@@ -263,5 +303,22 @@ export const addCouponSchema = z
     .refine((coupon) => coupon.type !== "percent" || coupon.value <= 100, { message: "A percentage can't be more than 100", path: ["value"] });
 
 export const updateCouponSchema = z.object({ id: objectId, active: z.boolean() });
+
+// Changes to a code. The code itself stays the same, as orders refer to it.
+// null clears a limit (no cap, no expiry, no total limit).
+export const editCouponSchema = z
+    .object({
+        id: objectId,
+        description: z.string().trim().max(200).optional(),
+        type: z.enum(["percent", "flat"], "Choose percentage or flat amount"),
+        value: z.number("Enter the discount").positive("The discount must be more than 0"),
+        minOrder: money("Invalid minimum order").optional(),
+        maxDiscount: money("Invalid maximum discount").positive().nullable().optional(),
+        expiresAt: z.iso.datetime({ offset: true, error: "Invalid expiry date" }).transform((value) => new Date(value)).nullable().optional(),
+        usageLimit: z.number().int().positive("The total uses must be at least 1").nullable().optional(),
+        perUserLimit: z.number().int().min(0).max(1000).optional(),
+        public: z.boolean().optional(),
+    })
+    .refine((coupon) => coupon.type !== "percent" || coupon.value <= 100, { message: "A percentage can't be more than 100", path: ["value"] });
 
 export const couponIdSchema = z.object({ id: objectId });

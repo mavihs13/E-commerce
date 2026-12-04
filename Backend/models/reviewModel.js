@@ -14,10 +14,19 @@ const reviewSchema = new mongoose.Schema({
     fit: { type: String, enum: ['small', 'true', 'large'] },
     // The size they bought, from their order
     size: { type: String },
+    // Hidden by the store (e.g. abusive or off-topic): not shown to shoppers and not
+    // counted in the rating. The customer still sees it, marked as hidden.
+    hidden: { type: Boolean, default: false },
+    // The store's public answer, shown under the review
+    reply: {
+        type: new mongoose.Schema({ text: { type: String, required: true, trim: true }, at: { type: Date, required: true } }, { _id: false }),
+    },
 }, { timestamps: true })
 
 reviewSchema.index({ productId: 1, userId: 1 }, { unique: true })
 reviewSchema.index({ productId: 1, createdAt: -1 })
+// The admin's list, newest first
+reviewSchema.index({ createdAt: -1 })
 
 const reviewModel = mongoose.models.review || mongoose.model('review', reviewSchema)
 
