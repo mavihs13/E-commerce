@@ -343,18 +343,17 @@ GitHub Actions runs everything on each push and pull request: API tests and lint
 The API runs on [Render](https://render.com) as a long-running server, which live updates and the stylist's streamed answers need. The storefront and admin panel are static sites on [Vercel](https://vercel.com).
 
 1. **Database:** create a MongoDB Atlas cluster and a database user, and allow access from anywhere (`0.0.0.0/0`, since Render's addresses change).
-2. **API on Render:**
+2. **Storefront and admin on Vercel:**
+   - Create two Vercel projects from this repository: set Root Directory to `frontend` for the storefront and `admin` for the dashboard. Both use `npm run build` and `dist` as the output directory.
+   - In each project's Environment Variables, set `VITE_BACKEND_URL` to the planned Render address (`https://z-collections-api.onrender.com`, based on the service name in `render.yaml`) before building. This is a public API URL, not a secret. The apps can build before the API is live; API requests will work once Render is running.
+   - The Vercel configs add SPA route rewrites, security headers and long caching for built files: [`frontend/vercel.json`](frontend/vercel.json) and [`admin/vercel.json`](admin/vercel.json).
+3. **API on Render:**
    - Choose New → Blueprint and pick this repository.
    - [`render.yaml`](render.yaml) sets up the `Backend/` service: Singapore region, `/health` checks, `NODE_ENV=production` and a generated `JWT_SECRET`.
-   - Render then asks for the remaining values. Leave `CORS_ORIGINS` and `STORE_URL` for step 4.
-   - The Blueprint uses the `starter` plan; the free plan sleeps after 15 idle minutes.
-3. **Storefront and admin on Vercel:**
-   - Import the repository twice, with Root Directory `frontend` and then `admin`.
-   - Set `VITE_BACKEND_URL` to the Render address (`https://<service>.onrender.com`) before the first build.
-   - [`vercel.json`](frontend/vercel.json) adds the security headers and long caching for built files.
-4. **Connect them:** in Render, set `CORS_ORIGINS` to both Vercel addresses and `STORE_URL` to the storefront's.
-5. **Payments:** point the [webhooks](#payment-webhooks) at `https://<service>.onrender.com/api/webhook/stripe` and `/api/webhook/razorpay`, and set their secrets. Switch to live keys after a test order end to end.
-6. **Check:** `https://<service>.onrender.com/health` should answer `{"status":"ok","database":true}`. The Render log lists any setting still missing.
+   - When Render asks for the `sync: false` values, set `CORS_ORIGINS` to the exact storefront and admin Vercel addresses (comma-separated) and `STORE_URL` to the storefront address. These must be set before the production service can start.
+   - The Blueprint uses the `starter` plan; the free plan sleeps after 15 idle minutes. If you change the Render service name, update `VITE_BACKEND_URL` in both Vercel projects and redeploy them.
+4. **Payments:** point the [webhooks](#payment-webhooks) at `https://<service>.onrender.com/api/webhook/stripe` and `/api/webhook/razorpay`, and set their secrets. Switch to live keys after a test order end to end.
+5. **Check:** `https://<service>.onrender.com/health` should answer `{"status":"ok","database":true}`. The Render log lists any setting still missing. Use the storefront and admin URLs to verify product loading, sign-in, and checkout before switching payment keys to live mode.
 
 **Other hosts:** use the [`Dockerfile`](Backend/Dockerfile) (`docker build -t z-collections-api Backend`) with the same variables, and set `TRUST_PROXY` to the number of proxies in front.
 

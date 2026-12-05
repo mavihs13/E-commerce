@@ -64,5 +64,5 @@ services:
       - key: MAIL_FROM
         sync: false
       # Optional: turns on the AI stylist
-      - key: ANTHROPIC_API_KEY
+      - key: GOOGLE_API_KEY
         sync: false
