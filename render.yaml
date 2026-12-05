@@ -35,6 +35,10 @@ services:
       # The storefront address, for links in emails
       - key: STORE_URL
         value: https://z-collection-nine.vercel.app
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
       - key: STORE_TIMEZONE
         value: Asia/Kolkata
       - key: CLOUDINARY_NAME

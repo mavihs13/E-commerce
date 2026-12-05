@@ -5,7 +5,7 @@ import { ShopContext } from '../Context/ShopContext'
 
 // Asks a customer who hasn't confirmed their email yet to do so. Renders nothing otherwise.
 function VerifyEmailNotice({ className = '' }) {
-  const { profile, token, backendUrl } = useContext(ShopContext)
+  const { profile, backendUrl } = useContext(ShopContext)
   const [sending, setSending] = useState(false)
 
   if (!profile || profile.emailVerified) return null
@@ -13,7 +13,7 @@ function VerifyEmailNotice({ className = '' }) {
   const resend = async () => {
     setSending(true)
     try {
-      const { data } = await axios.post(backendUrl + '/api/user/resend-verification', {}, { headers: { token } })
+      const { data } = await axios.post(backendUrl + '/api/user/resend-verification', { email: profile.email })
       if (data.success) toast.success(data.message)
       else toast.error(data.message)
     } catch (error) {

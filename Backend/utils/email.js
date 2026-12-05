@@ -1,10 +1,9 @@
+import { Resend } from "resend";
 import nodemailer from "nodemailer";
 
-// Sends email through any SMTP service (Resend, Brevo, Gmail, Mailtrap...).
-// Without SMTP_HOST the email is printed to the console instead, so links
-// can still be followed during development.
-
 let transport = null;
+let resendClient = null;
+let resendApiKey = null;
 
 const getTransport = () => {
     if (!transport) {
@@ -18,6 +17,16 @@ const getTransport = () => {
         });
     }
     return transport;
+};
+
+const getResend = () => {
+    const apiKey = process.env.RESEND_API_KEY;
+    if (!apiKey) throw new Error("RESEND_API_KEY is not set");
+    if (!resendClient || resendApiKey !== apiKey) {
+        resendClient = new Resend(apiKey);
+        resendApiKey = apiKey;
+    }
+    return resendClient;
 };
 
 // The storefront's address, used to build links in emails
@@ -40,17 +49,30 @@ export const layout = ({ heading, lines, buttonText, link, footer }) => {
 };
 
 export const sendEmail = async ({ to, subject, text, html }) => {
-    if (!process.env.SMTP_HOST) {
-        console.info(`\n[email not sent: SMTP_HOST is not set]\nTo: ${to}\nSubject: ${subject}\n\n${text}\n`);
+    if (process.env.RESEND_API_KEY) {
+        const from = process.env.EMAIL_FROM?.trim();
+        if (!from) throw new Error("EMAIL_FROM is required when RESEND_API_KEY is set");
+
+        const { data, error } = await getResend().emails.send({ from, to, subject, text, html });
+        if (error) throw new Error(`Resend could not send the email: ${error.message}`);
+        return data;
+    }
+
+    if (process.env.SMTP_HOST) {
+        return getTransport().sendMail({
+            from: process.env.EMAIL_FROM || process.env.MAIL_FROM || process.env.SMTP_USER,
+            to,
+            subject,
+            text,
+            html,
+        });
+    }
+
+    if (process.env.NODE_ENV === "test") {
         return;
     }
-    await getTransport().sendMail({
-        from: process.env.MAIL_FROM || process.env.SMTP_USER,
-        to,
-        subject,
-        text,
-        html,
-    });
+
+    throw new Error("Email is not configured. Set RESEND_API_KEY and EMAIL_FROM, or configure SMTP.");
 };
 
 export const sendPasswordResetEmail = (user, token) =>

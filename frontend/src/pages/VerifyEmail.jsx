@@ -2,6 +2,7 @@ import React, { useContext, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import axios from 'axios'
 import { ShopContext } from '../Context/ShopContext'
+import ResendVerificationForm from '../Components/ResendVerificationForm'
 
 // Opened from the link in the confirmation email
 function VerifyEmail() {
@@ -45,7 +46,8 @@ function VerifyEmail() {
           <>
             <h1 className='font-display text-3xl mb-3'>This link didn't work</h1>
             <p className='text-muted mb-8'>{result.message}</p>
-            <Link to={token ? '/profile' : '/login'} className='btn btn-primary'>
+            <ResendVerificationForm />
+            <Link to={token ? '/profile' : '/login'} className='btn btn-primary mt-4'>
               {token ? 'Go to my account' : 'Log in'}
             </Link>
           </>

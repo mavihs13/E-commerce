@@ -25,11 +25,14 @@ export const checkEnv = (env = process.env) => {
         if (!env.CORS_ORIGINS) {
             errors.push("CORS_ORIGINS must list the storefront and admin addresses in production");
         }
+        if (env.RESEND_API_KEY && !env.EMAIL_FROM?.trim()) {
+            errors.push("EMAIL_FROM must be set when RESEND_API_KEY is configured");
+        }
         if (!env.STORE_URL || env.STORE_URL.includes("localhost")) {
             warnings.push("STORE_URL is not set to the live storefront, so links in emails won't work");
         }
-        if (!env.SMTP_HOST) {
-            warnings.push("SMTP_HOST is not set, so emails are only printed in the log");
+        if (!env.RESEND_API_KEY && !env.SMTP_HOST) {
+            warnings.push("No email provider is configured, so email requests will fail");
         }
         if (!env.CLOUDINARY_NAME) {
             warnings.push("Cloudinary is not set up, so products can't be added with images");

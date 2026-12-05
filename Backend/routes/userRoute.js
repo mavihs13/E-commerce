@@ -35,6 +35,7 @@ import {
     forgotPasswordSchema,
     resetPasswordSchema,
     verifyEmailSchema,
+    resendVerificationSchema,
     changePasswordSchema,
     updateProfileSchema,
     addAddressSchema,
@@ -53,7 +54,7 @@ userRouter.post('/admin',authLimiter,loginLimiter,validate(loginSchema),adminLog
 userRouter.post('/forgot-password',emailIpLimiter,emailRecipientLimiter,validate(forgotPasswordSchema),forgotPassword)
 userRouter.post('/reset-password',authLimiter,validate(resetPasswordSchema),resetPassword)
 userRouter.post('/verify-email',authLimiter,validate(verifyEmailSchema),verifyEmail)
-userRouter.post('/resend-verification',authUser,emailIpLimiter,emailRecipientLimiter,resendVerification)
+userRouter.post('/resend-verification',emailIpLimiter,emailRecipientLimiter,validate(resendVerificationSchema),resendVerification)
 
 // Signed-in customer's account
 userRouter.post('/profile',authUser,getProfile)

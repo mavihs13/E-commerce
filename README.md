@@ -181,8 +181,9 @@ Each connection signs in with the user's login token and joins only its own chan
 - A MongoDB database (the [Atlas](https://www.mongodb.com/atlas) free tier works).
 - A [Cloudinary](https://cloudinary.com) account.
 - A [Stripe](https://stripe.com) test key.
+- Resend with a verified sender domain (or an SMTP provider) to deliver account verification and password reset emails.
 
-Razorpay, SMTP and the Google Gemini API are optional.
+Razorpay and the Google Gemini API are optional.
 
 ```bash
 git clone https://github.com/mavihs13/E-commerce.git
@@ -190,7 +191,7 @@ cd E-commerce
 
 # 1. API
 cd Backend
-cp .env.example .env      # fill in MONGODB_URL, JWT_SECRET, ADMIN_EMAIL, ADMIN_PASSWORD and Cloudinary
+cp .env.example .env      # fill in MONGODB_URL, JWT_SECRET, admin credentials, Cloudinary and email settings
 npm install
 npm run server            # http://localhost:4004 (restarts on changes)
 
@@ -207,7 +208,7 @@ npm install
 npm run dev               # http://localhost:5174, sign in with ADMIN_EMAIL and ADMIN_PASSWORD
 ```
 
-Add products from the admin panel (Add product), then shop from the storefront. In development, emails aren't sent; they are printed in the API's console, links included, so you can confirm an account from there.
+Add products from the admin panel (Add product), then shop from the storefront. Configure Resend or SMTP in `Backend/.env` to receive verification and password reset links locally. Email links are not printed to logs.
 
 | Folder | Scripts |
 |---|---|
@@ -250,7 +251,8 @@ See [`Backend/.env.example`](Backend/.env.example) for a commented template.
 |---|---|
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Stripe key (`sk_test_...` for testing) and webhook signing secret (`whsec_...`) |
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | Razorpay keys and the webhook secret you choose; without keys, checkout says Razorpay isn't set up |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | Any SMTP service (Resend, Brevo, Gmail…). With `SMTP_HOST` empty, emails are printed in the console. |
+| `RESEND_API_KEY`, `EMAIL_FROM` | Resend API key and a sender address on a domain verified in Resend. These are server-only. |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | Optional SMTP fallback if Resend isn't configured. |
 | `GOOGLE_API_KEY` | Google AI Studio API key; turns on the AI stylist |
 | `STYLIST_ENABLED` | Set to `false` to disable the stylist even when a key is configured |
 | `STYLIST_MODEL`, `STYLIST_LIMIT` | Gemini model (default `gemini-3.8-flash`) and messages per shopper per hour (default 30) |
@@ -295,9 +297,15 @@ On Vercel the server doesn't keep running, so set `CRON_SECRET` instead. Then ha
 
 ### Email
 
-Set the `SMTP_*` variables for any SMTP provider. The store sends:
+For Resend, verify your sending domain in Resend, then set `RESEND_API_KEY` and `EMAIL_FROM` (for example, `Z-Collections <no-reply@your-domain.com>`) in `Backend/.env` and the Render environment. The API key must never be added to either Vercel project. SMTP settings remain available as a fallback.
+
+The store sends:
 - account emails: email confirmation and password reset;
 - order emails: placed, shipped, out for delivery, delivered, cancelled, returned, refunded.
+
+New customers must verify their email before they can sign in. Links expire after 24 hours. If a link expires, the storefront verification page lets the customer request another; resend requests are rate limited and return a generic response.
+
+To test locally, start the backend with MongoDB and Resend configured, then run the storefront with `VITE_BACKEND_URL=http://localhost:4004`. Register using an inbox you can access, open the verification link, and then sign in. To test resend, use an expired or previously used verification link and submit the email address on the verification page.
 
 ### Turning on the AI stylist
 
@@ -316,7 +324,7 @@ The API serves Socket.io on the same port as the REST routes. The server only se
 
 ```bash
 cd Backend
-npm test        # 314 API tests against an in-memory MongoDB; Stripe, Razorpay and Cloudinary are mocked
+npm test        # API tests against an in-memory MongoDB
 npm run lint
 ```
 
@@ -350,7 +358,8 @@ The API runs on [Render](https://render.com) as a long-running server, which liv
 3. **API on Render:**
    - Choose New → Blueprint and pick this repository.
    - [`render.yaml`](render.yaml) sets up the `Backend/` service: Singapore region, `/health` checks, `NODE_ENV=production` and a generated `JWT_SECRET`.
-   - When Render asks for the `sync: false` values, set `CORS_ORIGINS` to the exact storefront and admin Vercel addresses (comma-separated) and `STORE_URL` to the storefront address. These must be set before the production service can start.
+   - The Blueprint includes the production `CORS_ORIGINS` and `STORE_URL` values. In Render's environment settings, add `RESEND_API_KEY` and `EMAIL_FROM` for Resend. Use a sender address on a Resend-verified domain.
+   - Save the environment values and deploy the latest backend revision. Changing Render environment variables requires a new deployment.
    - The Blueprint uses the `starter` plan; the free plan sleeps after 15 idle minutes. If you change the Render service name, update `VITE_BACKEND_URL` in both Vercel projects and redeploy them.
 4. **Payments:** point the [webhooks](#payment-webhooks) at `https://<service>.onrender.com/api/webhook/stripe` and `/api/webhook/razorpay`, and set their secrets. Switch to live keys after a test order end to end.
 5. **Check:** `https://<service>.onrender.com/health` should answer `{"status":"ok","database":true}`. The Render log lists any setting still missing. Use the storefront and admin URLs to verify product loading, sign-in, and checkout before switching payment keys to live mode.

@@ -9,6 +9,8 @@ const RESET_LIFETIME = HOUR;
 const VERIFY_LIFETIME = 24 * HOUR;
 // Another reset or verification email can be asked for after this long
 const RESEND_WAIT = 60 * 1000;
+const REGISTER_REPLY = "If this email can be registered, check your inbox for a verification link. If you already have an account, sign in or request another link.";
+const RESEND_REPLY = "If an unverified account matches this email, a verification link will be sent. Check your inbox.";
 
 // sv is the account's session version; see sessionVersion in userModel
 const createToken = (user)=>{
@@ -31,10 +33,14 @@ const startEmailVerification = async (user) => {
     user.emailVerifyToken = hash;
     user.emailVerifyExpires = new Date(Date.now() + VERIFY_LIFETIME);
     await user.save();
+    return token;
+};
+
+const sendVerification = async (user, token) => {
     try {
         await sendVerificationEmail(user, token);
     } catch (error) {
-        console.log(error);
+        console.error("Verification email delivery failed:", error instanceof Error ? error.name : "Unknown error");
     }
 };
 
@@ -45,16 +51,23 @@ const loginUser = async (req, res) => {
 
     const user = await findByEmail(email)
     if(!user){
-      return res.json({success:false , message:"User doesnot exist"})
+      return res.json({success:false , message:"Invalid email or password"})
     }
 
     const isMatch = await bcrypt.compare(password,user.password);
 
     if(isMatch){
+      if (user.emailVerified === false) {
+        return res.json({
+          success: false,
+          needsVerification: true,
+          message: "Verify your email before signing in. You can request another verification link.",
+        });
+      }
       const token  = createToken(user);
       res.json({success:true,token})
     }else{
-      res.json({success:false,message:"invalid credentails "})
+      res.json({success:false,message:"Invalid email or password"})
     }
 
 
@@ -69,25 +82,24 @@ const loginUser = async (req, res) => {
 const registerUser = async (req, res) => {
   try {
     const { name, email, password } = req.body;
-    //check user is already register on not
     const exist = await findByEmail(email);
     if (exist) {
-      return res.json({ success: false, message: "User  already registers" });
+      return res.status(202).json({ success: true, message: REGISTER_REPLY });
     }
 
     const user = new userModel({
         name,
         email,
         password: await hashPassword(password),
+        emailVerified: false,
     })
-    await startEmailVerification(user);
+    const verificationToken = await startEmailVerification(user);
+    await sendVerification(user, verificationToken);
+    res.status(202).json({ success: true, message: REGISTER_REPLY });
 
-    const token = createToken(user);
-    res.json({success:true , token})
-
-  } catch (e) {
-    console.log(e);
-    res.json({success:false,message:e.message});
+  } catch (error) {
+    console.error("Customer registration failed:", error.message);
+    res.status(500).json({ success: false, message: "We couldn't create your account. Please try again." });
   }
 };
 
@@ -138,7 +150,7 @@ const forgotPassword = async (req, res) => {
         }
         res.json({ success: true, message: FORGOT_REPLY });
     } catch (error) {
-        console.log(error);
+        console.error("Email verification failed:", error instanceof Error ? error.name : "Unknown error");
         res.json({ success: false, message: error.message });
     }
 };
@@ -181,14 +193,20 @@ const resetPassword = async (req, res) => {
 // Works without logging in, since the link may be opened on another device
 const verifyEmail = async (req, res) => {
     try {
+        const tokenHash = hashToken(req.body.token);
         const user = await userModel.findOneAndUpdate(
-            { emailVerifyToken: hashToken(req.body.token), emailVerifyExpires: { $gt: new Date() } },
+            { emailVerifyToken: tokenHash, emailVerifyExpires: { $gt: new Date() } },
             { $set: { emailVerified: true }, $unset: { emailVerifyToken: 1, emailVerifyExpires: 1 } },
         );
         if (!user) {
+            const pending = await userModel.findOne({ emailVerifyToken: tokenHash }, { emailVerifyExpires: 1 });
+            const expired = pending?.emailVerifyExpires && pending.emailVerifyExpires <= new Date();
             return res.json({
                 success: false,
-                message: "This link is invalid or has expired. Log in and ask for a new one from your profile.",
+                expired: Boolean(expired),
+                message: expired
+                    ? "This verification link has expired. Request a new one below."
+                    : "This verification link is invalid or has already been used. Request a new one below.",
             });
         }
         res.json({ success: true, message: "Email confirmed. Thank you!" });
@@ -200,18 +218,15 @@ const verifyEmail = async (req, res) => {
 
 const resendVerification = async (req, res) => {
     try {
-        const user = await userModel.findById(req.userId);
-        if (user.emailVerified !== false) {
-            return res.json({ success: true, message: "Your email is already confirmed." });
+        const user = await findByEmail(req.body.email);
+        if (user?.emailVerified === false && !sentRecently(user.emailVerifyExpires, VERIFY_LIFETIME)) {
+            const verificationToken = await startEmailVerification(user);
+            await sendVerification(user, verificationToken);
         }
-        if (sentRecently(user.emailVerifyExpires, VERIFY_LIFETIME)) {
-            return res.json({ success: false, message: "We just sent a link. Wait a minute before asking for another." });
-        }
-        await startEmailVerification(user);
-        res.json({ success: true, message: `We sent a new link to ${user.email}.` });
+        res.json({ success: true, message: RESEND_REPLY });
     } catch (error) {
-        console.log(error);
-        res.json({ success: false, message: error.message });
+        console.error("Verification resend failed:", error instanceof Error ? error.name : "Unknown error");
+        res.status(500).json({ success: false, message: "Unable to process this request right now. Please try again later." });
     }
 };
 

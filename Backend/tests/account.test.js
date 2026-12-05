@@ -152,6 +152,19 @@ describe("email verification", () => {
         expect((await profile(user.token)).emailVerified).toBe(false);
     });
 
+    it("stores only the hash of the verification token and expires it after 24 hours", async () => {
+        const user = await registerUser({ verified: false });
+        const token = lastToken(email.sendVerificationEmail);
+        const saved = await userModel.findById(user.userId);
+
+        expect(token).toMatch(/^[a-f\d]{64}$/);
+        expect(saved.emailVerifyToken).toBe(hashToken(token));
+        expect(saved.emailVerifyToken).not.toBe(token);
+        const hoursLeft = (saved.emailVerifyExpires - Date.now()) / 3600000;
+        expect(hoursLeft).toBeGreaterThan(23.99);
+        expect(hoursLeft).toBeLessThanOrEqual(24);
+    });
+
     it("stops checkout until the email is confirmed", async () => {
         const user = await registerUser({ verified: false });
 
@@ -191,12 +204,16 @@ describe("email verification", () => {
         const user = await registerUser({ verified: false });
         const first = lastToken(email.sendVerificationEmail);
 
-        const tooSoon = await post("/api/user/resend-verification", {}, user.token);
-        expect(tooSoon.body.success).toBe(false);
+        const tooSoon = await post("/api/user/resend-verification", { email: user.email });
+        expect(tooSoon.body).toEqual({
+            success: true,
+            message: "If an unverified account matches this email, a verification link will be sent. Check your inbox.",
+        });
+        expect(email.sendVerificationEmail).toHaveBeenCalledTimes(1);
 
         await userModel.updateOne({ _id: user.userId }, { emailVerifyExpires: new Date(Date.now() + 23 * 3600000) });
-        const res = await post("/api/user/resend-verification", {}, user.token);
-        expect(res.body).toEqual({ success: true, message: `We sent a new link to ${user.email}.` });
+        const res = await post("/api/user/resend-verification", { email: user.email });
+        expect(res.body).toEqual(tooSoon.body);
 
         // Only the newest link works
         const second = lastToken(email.sendVerificationEmail);
@@ -205,10 +222,11 @@ describe("email verification", () => {
         expect((await verify(second)).body.success).toBe(true);
     });
 
-    it("says so when the email is already confirmed", async () => {
+    it("does not reveal whether an address is registered or already verified", async () => {
         const user = await registerUser();
-        const res = await post("/api/user/resend-verification", {}, user.token);
-        expect(res.body).toEqual({ success: true, message: "Your email is already confirmed." });
+        const res = await post("/api/user/resend-verification", { email: user.email });
+        const unknown = await post("/api/user/resend-verification", { email: "nobody@test.com" });
+        expect(res.body).toEqual(unknown.body);
         expect(email.sendVerificationEmail).toHaveBeenCalledTimes(1); // only the sign-up email
     });
 });
@@ -217,7 +235,8 @@ describe("email addresses ignore capitals", () => {
     it("stores new emails in lower case and logs in with any capitals", async () => {
         const res = await post("/api/user/register", { name: "Asha", email: "Asha@Test.COM", password: "secret123" });
         expect(res.body.success).toBe(true);
-        expect((await profile(res.body.token)).email).toBe("asha@test.com");
+        const token = lastToken(email.sendVerificationEmail);
+        expect((await post("/api/user/verify-email", { token })).body.success).toBe(true);
 
         expect((await login({ email: "ASHA@test.com", password: "secret123" })).body.success).toBe(true);
     });
@@ -225,7 +244,11 @@ describe("email addresses ignore capitals", () => {
     it("won't register the same email twice with different capitals", async () => {
         await registerUser({ email: "asha@test.com" });
         const res = await post("/api/user/register", { name: "Asha", email: "ASHA@test.com", password: "secret123" });
-        expect(res.body.success).toBe(false);
+        expect(res.body).toEqual({
+            success: true,
+            message: "If this email can be registered, check your inbox for a verification link. If you already have an account, sign in or request another link.",
+        });
+        expect(await userModel.countDocuments({ email: "asha@test.com" })).toBe(1);
     });
 
     it("finds accounts from before v2 saved with capitals", async () => {

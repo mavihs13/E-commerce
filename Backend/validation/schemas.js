@@ -27,6 +27,8 @@ export const loginSchema = z.object({
 
 export const forgotPasswordSchema = z.object({ email });
 
+export const resendVerificationSchema = z.object({ email });
+
 export const resetPasswordSchema = z.object({ token: linkToken, password });
 
 export const verifyEmailSchema = z.object({ token: linkToken });

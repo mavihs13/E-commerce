@@ -7,14 +7,18 @@ const secret = () => process.env.JWT_SECRET;
 const DAY = 24 * 60 * 60;
 
 describe("POST /api/user/register", () => {
-    it("creates a user and returns a token that expires in 7 days", async () => {
+    it("creates an unverified user without issuing a login token", async () => {
         const res = await api()
             .post("/api/user/register")
             .send({ name: "Asha", email: "asha@test.com", password: "secret123" });
 
         expect(res.body.success).toBe(true);
-        const decoded = jwt.verify(res.body.token, secret());
-        expect(decoded.exp - decoded.iat).toBe(7 * DAY);
+        expect(res.status).toBe(202);
+        expect(res.body.token).toBeUndefined();
+        const user = await userModel.findOne({ email: "asha@test.com" });
+        expect(user.emailVerified).toBe(false);
+        expect(user.emailVerifyToken).toMatch(/^[a-f\d]{64}$/);
+        expect(user.emailVerifyExpires.getTime()).toBeGreaterThan(Date.now());
     });
 
     it("stores a hashed password, not the plain one", async () => {
@@ -24,12 +28,15 @@ describe("POST /api/user/register", () => {
         expect(user.password).toMatch(/^\$2[aby]\$/);
     });
 
-    it("rejects an email that is already registered", async () => {
-        await registerUser({ email: "taken@test.com" });
+    it("returns the same registration response for an address that is already registered", async () => {
+        const first = await api()
+            .post("/api/user/register")
+            .send({ name: "Asha", email: "taken@test.com", password: "secret123" });
         const res = await api()
             .post("/api/user/register")
             .send({ name: "Other", email: "taken@test.com", password: "secret123" });
-        expect(res.body).toMatchObject({ success: false, message: "User  already registers" });
+        expect(res.body).toEqual(first.body);
+        expect(res.status).toBe(first.status);
     });
 
     it("rejects an invalid email", async () => {
@@ -64,7 +71,14 @@ describe("POST /api/user/login", () => {
 
     it("rejects an unknown email", async () => {
         const res = await api().post("/api/user/login").send({ email: "nobody@test.com", password: "secret123" });
-        expect(res.body).toMatchObject({ success: false, message: "User doesnot exist" });
+        expect(res.body).toMatchObject({ success: false, message: "Invalid email or password" });
+    });
+
+    it("does not issue a token before the customer's email is verified", async () => {
+        const user = await registerUser({ verified: false });
+        const res = await api().post("/api/user/login").send({ email: user.email, password: user.password });
+        expect(res.body).toMatchObject({ success: false, needsVerification: true });
+        expect(res.body.token).toBeUndefined();
     });
 });
 

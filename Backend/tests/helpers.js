@@ -20,9 +20,25 @@ export const registerUser = async ({ verified = true, ...overrides } = {}) => {
     };
     const res = await api().post("/api/user/register").send(body);
     if (!res.body.success) throw new Error(`registerUser failed: ${res.body.message}`);
-    const userId = jwt.decode(res.body.token).id;
-    if (verified) await userModel.updateOne({ _id: userId }, { emailVerified: true });
-    return { ...body, token: res.body.token, userId };
+    const user = await userModel.findOne({ email: body.email }).collation({ locale: "en", strength: 2 });
+    if (!user) throw new Error("registerUser failed to create a test user");
+
+    let token;
+    if (verified) {
+        user.emailVerified = true;
+        await user.save();
+        const login = await api().post("/api/user/login").send(body);
+        if (!login.body.success) throw new Error(`registerUser login failed: ${login.body.message}`);
+        token = login.body.token;
+    } else {
+        token = jwt.sign(
+            { id: user._id, sv: user.sessionVersion ?? 0 },
+            process.env.JWT_SECRET,
+            { expiresIn: "7d" },
+        );
+    }
+
+    return { ...body, token, userId: String(user._id) };
 };
 
 export const adminToken = () =>

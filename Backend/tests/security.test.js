@@ -175,4 +175,17 @@ describe("startup checks", () => {
         expect(warnings.join(" ")).toMatch(/STORE_URL/);
         expect(warnings.join(" ")).toMatch(/STRIPE_WEBHOOK_SECRET/);
     });
+
+    it("requires a sender address when Resend is configured", () => {
+        const { errors } = checkEnv({
+            ...base,
+            NODE_ENV: "production",
+            CORS_ORIGINS: "https://shop.example.com",
+            STORE_URL: "https://shop.example.com",
+            RESEND_API_KEY: "configured",
+            EMAIL_FROM: "  ",
+        });
+
+        expect(errors).toContain("EMAIL_FROM must be set when RESEND_API_KEY is configured");
+    });
 });
