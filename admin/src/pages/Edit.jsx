@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import axios from "axios";
 import { toast } from "react-toastify";
-import { backendUrl } from "../App";
+import { apiUrl } from "../utils/backendUrl";
 import ProductForm from "../components/ProductForm";
 import PageHeader from "../components/PageHeader";
 import { ArrowLeftIcon } from "../components/Icons";
@@ -16,7 +16,7 @@ function Edit({ token }) {
 
   useEffect(() => {
     axios
-      .post(backendUrl + "/api/product/single", { productId: id })
+      .post(apiUrl("/api/product/single"), { productId: id })
       .then(({ data }) => (data.success ? setProduct(data.product) : setError(data.message)))
       .catch((err) => setError(apiError(err)));
   }, [id]);
@@ -24,7 +24,7 @@ function Edit({ token }) {
   const saveProduct = async (formData) => {
     formData.append("id", id);
     try {
-      const response = await axios.post(backendUrl + "/api/product/update", formData, { headers: { token } });
+      const response = await axios.post(apiUrl("/api/product/update"), formData, { headers: { token } });
       if (response.data.success) {
         toast.success(response.data.message);
         navigate("/list");

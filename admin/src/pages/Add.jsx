@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import axios from "axios";
-import { backendUrl } from "../App";
+import { apiUrl } from "../utils/backendUrl";
 import { toast } from "react-toastify";
 import ProductForm from "../components/ProductForm";
 import PageHeader from "../components/PageHeader";
@@ -12,7 +12,7 @@ function Add({ token }) {
 
   const addProduct = async (formData) => {
     try {
-      const response = await axios.post(backendUrl + "/api/product/add", formData, { headers: { token } });
+      const response = await axios.post(apiUrl("/api/product/add"), formData, { headers: { token } });
       if (response.data.success) {
         toast.success(response.data.message);
         setFormKey((key) => key + 1);

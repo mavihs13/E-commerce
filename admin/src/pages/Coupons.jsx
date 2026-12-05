@@ -1,7 +1,8 @@
 import React, { useEffect, useId, useRef, useState } from 'react'
 import axios from 'axios'
 import { toast } from 'react-toastify'
-import { backendUrl, currency } from '../App'
+import { currency } from '../App'
+import { apiUrl } from '../utils/backendUrl'
 import { apiError } from '../utils/apiError'
 import PageHeader from '../components/PageHeader'
 import { CloseIcon, PencilIcon, PlusIcon, TagIcon, TrashIcon } from '../components/Icons'
@@ -91,7 +92,7 @@ function CouponForm({ token, existing, onSaved, onClose }) {
     try {
       const path = existing ? '/api/coupon/edit' : '/api/coupon/add'
       const body = existing ? { id: existing._id, ...toPayload(form, true) } : toPayload(form, false)
-      const { data } = await axios.post(backendUrl + path, body, { headers: { token } })
+      const { data } = await axios.post(apiUrl(path), body, { headers: { token } })
       if (data.success) {
         toast.success(data.message)
         onSaved(data.coupon)
@@ -198,7 +199,7 @@ const Coupons = ({ token }) => {
 
   useEffect(() => {
     let current = true
-    axios.post(backendUrl + '/api/coupon/list', {}, { headers: { token } })
+    axios.post(apiUrl('/api/coupon/list'), {}, { headers: { token } })
       .then(({ data }) => {
         if (!current) return
         if (data.success) setCoupons(data.coupons)
@@ -212,7 +213,7 @@ const Coupons = ({ token }) => {
   const call = async (coupon, path, body) => {
     setBusyId(coupon._id)
     try {
-      const { data } = await axios.post(backendUrl + `/api/coupon/${path}`, { id: coupon._id, ...body }, { headers: { token } })
+      const { data } = await axios.post(apiUrl(`/api/coupon/${path}`), { id: coupon._id, ...body }, { headers: { token } })
       if (!data.success) {
         toast.error(data.message)
         return null

@@ -36,13 +36,20 @@ const contentSecurityPolicy = (backendUrl, extra = {}) => {
   }
 }
 
-export default defineConfig(({ mode }) => ({
-  plugins: [
-    react(),
-    tailwindcss(),
-    contentSecurityPolicy(loadEnv(mode, process.cwd()).VITE_BACKEND_URL),
-  ],
-  server: {
-    port: 5174
+export default defineConfig(({ mode }) => {
+  const backendUrl = loadEnv(mode, process.cwd()).VITE_BACKEND_URL?.trim()
+  if (!backendUrl) {
+    throw new Error('VITE_BACKEND_URL is required to build the Admin app. Configure it in Vercel and redeploy.')
   }
-}))
+
+  return {
+    plugins: [
+      react(),
+      tailwindcss(),
+      contentSecurityPolicy(backendUrl),
+    ],
+    server: {
+      port: 5174
+    }
+  }
+})

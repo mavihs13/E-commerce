@@ -95,6 +95,13 @@ describe("CORS", () => {
         expect(other.headers["access-control-allow-origin"]).toBeUndefined();
     });
 
+    it("allows the deployed storefront and admin origins", () => {
+        const origins = allowedOrigins("https://z-collection-nine.vercel.app,https://z-collection-admin-iota.vercel.app");
+        expect(isAllowedOrigin("https://z-collection-nine.vercel.app", origins)).toBe(true);
+        expect(isAllowedOrigin("https://z-collection-admin-iota.vercel.app", origins)).toBe(true);
+        expect(isAllowedOrigin("https://unlisted.vercel.app", origins)).toBe(false);
+    });
+
     it("matches one part of a host name with *", () => {
         const patterns = allowedOrigins("https://my-shop-*.vercel.app");
         expect(isAllowedOrigin("https://my-shop-git-main-team.vercel.app", patterns)).toBe(true);

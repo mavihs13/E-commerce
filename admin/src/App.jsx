@@ -17,7 +17,6 @@ const Returns = lazy(() => import('./pages/Returns'))
 const Reviews = lazy(() => import('./pages/Reviews'))
 const Notifications = lazy(() => import('./pages/Notifications'))
 
-export const backendUrl = import.meta.env.VITE_BACKEND_URL
 export const currency = '₹'
 
 

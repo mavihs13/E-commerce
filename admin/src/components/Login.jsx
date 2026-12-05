@@ -1,6 +1,6 @@
 import axios from 'axios'
 import React, { useState } from 'react'
-import { backendUrl } from '../App'
+import { apiUrl } from '../utils/backendUrl'
 import { toast } from 'react-toastify'
 import { apiError } from '../utils/apiError'
 import { Wordmark } from './Icons'
@@ -14,7 +14,7 @@ const Login = ({ setToken }) => {
     e.preventDefault()
     setBusy(true)
     try {
-      const response = await axios.post(backendUrl + '/api/user/admin', { email, password })
+      const response = await axios.post(apiUrl('/api/user/admin'), { email, password })
       if (response.data.success) {
         setToken(response.data.token)
       } else {

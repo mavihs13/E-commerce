@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react'
-import { backendUrl, currency } from '../App';
+import { currency } from '../App';
+import { apiUrl } from '../utils/backendUrl';
 import axios from 'axios';
 import { toast } from 'react-toastify';
 import { Link } from 'react-router-dom';
@@ -52,7 +53,7 @@ const List = ({ token }) => {
     if (query) params.q = query
     if (category) params.category = category
 
-    axios.get(backendUrl + '/api/product/list', { params })
+    axios.get(apiUrl('/api/product/list'), { params })
       .then(({ data }) => {
         if (!current) return
         if (data.success) setResult({ products: data.products, total: data.total, pages: data.pages })
@@ -67,7 +68,7 @@ const List = ({ token }) => {
   const removeProduct = async (item) => {
     if (!window.confirm(`Remove "${item.name}" from the store? This can't be undone.`)) return
     try {
-      const response = await axios.post(backendUrl + '/api/product/remove', { id: item._id }, { headers: { token } })
+      const response = await axios.post(apiUrl('/api/product/remove'), { id: item._id }, { headers: { token } })
       if (response.data.success) {
         toast.success(response.data.message)
         // Step back a page if this was the last product on it

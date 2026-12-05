@@ -5,7 +5,7 @@ import { toast } from 'react-toastify'
 import { AdminNotificationsContext } from './notificationsContext'
 import { LIVE_ORDER, useLiveUpdates } from '../utils/live'
 import { countsChanged } from '../utils/api'
-const backendUrl = import.meta.env.VITE_BACKEND_URL
+import { apiUrl, backendUrl } from '../utils/backendUrl'
 
 export function AdminNotificationsProvider({ token, children }) {
   const [notifications, setNotifications] = useState([])
@@ -13,7 +13,7 @@ export function AdminNotificationsProvider({ token, children }) {
 
   const loadNotifications = useCallback(async (page = 1, unreadOnly = false, limit = 20) => {
     try {
-      const { data } = await axios.post(`${backendUrl}/api/admin-notification/list`, { page, unreadOnly, limit }, { headers: { token } })
+      const { data } = await axios.post(apiUrl('/api/admin-notification/list'), { page, unreadOnly, limit }, { headers: { token } })
       if (!data.success) {
         if (!data.authFailed) toast.error(data.message)
         return null
@@ -29,7 +29,7 @@ export function AdminNotificationsProvider({ token, children }) {
 
   const markRead = useCallback(async (notificationId) => {
     try {
-      const { data } = await axios.post(`${backendUrl}/api/admin-notification/read`, { notificationId }, { headers: { token } })
+      const { data } = await axios.post(apiUrl('/api/admin-notification/read'), { notificationId }, { headers: { token } })
       if (data.success) {
         setNotifications((current) => current.map((item) => item._id === notificationId ? data.notification : item))
         setUnreadCount((count) => Math.max(0, count - (notifications.some((item) => item._id === notificationId && !item.read) ? 1 : 0)))
@@ -45,7 +45,7 @@ export function AdminNotificationsProvider({ token, children }) {
 
   const markAllRead = useCallback(async () => {
     try {
-      const { data } = await axios.post(`${backendUrl}/api/admin-notification/read-all`, {}, { headers: { token } })
+      const { data } = await axios.post(apiUrl('/api/admin-notification/read-all'), {}, { headers: { token } })
       if (data.success) {
         setNotifications((current) => current.map((item) => ({ ...item, read: true, readAt: new Date().toISOString() })))
         setUnreadCount(0)
@@ -57,7 +57,7 @@ export function AdminNotificationsProvider({ token, children }) {
 
   const removeNotification = useCallback(async (notificationId) => {
     try {
-      const { data } = await axios.post(`${backendUrl}/api/admin-notification/remove`, { notificationId }, { headers: { token } })
+      const { data } = await axios.post(apiUrl('/api/admin-notification/remove'), { notificationId }, { headers: { token } })
       if (data.success) {
         const removed = notifications.find((item) => item._id === notificationId)
         setNotifications((current) => current.filter((item) => item._id !== notificationId))
@@ -73,8 +73,8 @@ export function AdminNotificationsProvider({ token, children }) {
   const refresh = useCallback(async () => {
     try {
       const [list, unread] = await Promise.all([
-        axios.post(`${backendUrl}/api/admin-notification/list`, { page: 1, limit: 8 }, { headers: { token } }),
-        axios.post(`${backendUrl}/api/admin-notification/unread`, {}, { headers: { token } }),
+        axios.post(apiUrl('/api/admin-notification/list'), { page: 1, limit: 8 }, { headers: { token } }),
+        axios.post(apiUrl('/api/admin-notification/unread'), {}, { headers: { token } }),
       ])
       if (list.data.success) setNotifications(list.data.notifications)
       if (unread.data.success) setUnreadCount(unread.data.count)
